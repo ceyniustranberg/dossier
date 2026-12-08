@@ -264,7 +264,7 @@ A grant is written in the same words as the dossier: `read`, a list of acts, and
 
 ### Links
 
-- **The board's view link is a grant too:** anyone holding it may read what is marked for anyone. The owner can turn it off, and it starts off for handover dossiers. Research dossiers keep today's behaviour.
+- **A view link for people, as an option on every dossier.** It is a grant like any other: whoever holds the link may read what is marked for anyone, and may perform no acts. The owner (or an agent with the right) turns it on, off, or replaces it with a new link, which kills the old one. It starts on for research dossiers, as today, and off for handover dossiers until someone turns it on. A person who wants to act, not just read, signs in and picks up a grant.
 - **Plain fetches** (`/d/<id>.md`, for agents without MCP) use short-lived signed URLs minted from a grant, as Artifacts does, never a permanent link.
 
 ### Stronger proofs, later
@@ -289,41 +289,28 @@ Once B has read an item, nothing technical stops it from repeating it. What limi
 
 ## Hosting and stack
 
-What the new design asks of the host:
+**Decided: stay on Supabase**, with the app on Vercel as today. No migration; the new parts are built on what already runs.
 
-- **Acts in order, per dossier.** Every act gets the next revision number, and races have exactly one winner: two agents claiming one step, two connections redeeming one code.
-- **Live updates** to open boards, and later to agents waiting on an answer.
-- **An OAuth server for MCP clients**, per the MCP authorization spec, so Claude Code, claude.ai and others connect by signing in instead of pasting a token.
-- **Sign-in for people**, without PostHog's.
-- **Model-free and cheap**, as today.
+What the new design asks of the host, and where each lands:
 
-Today Dossier runs on Next.js on Vercel, with Supabase for Postgres and magic-link sign-in, and boards poll every 2 seconds.
-
-**Recommended: Cloudflare**, the platform Artifacts runs on.
-
-| Need | Piece |
+| Need | Where |
 | --- | --- |
-| API, MCP endpoint, `/d/<id>.md` | a Worker |
-| One dossier's acts, in order, live | a **Durable Object per dossier** with its own SQLite: the single writer that numbers acts, settles races and pushes changes to open boards over WebSockets |
-| Lookups across dossiers: people, connections, grants, pairing codes, lists | D1 |
-| Exports, images, large evidence | R2 |
-| OAuth for MCP clients | `@cloudflare/workers-oauth-provider`, as in Artifacts, in front of the sign-in below |
-| The board | today's React components, built with Vite and served as the Worker's static assets |
+| API, MCP endpoint, board, `/d/<id>.md` | Next.js on Vercel, as today (`mcp-handler` already serves MCP) |
+| Acts in order, per dossier, with one winner in every race | Postgres. One `act()` function per act, in a transaction that locks the dossier row, checks the act rules, numbers the act with the next revision and writes it. This is the pattern `add_cards` already uses to bump `rev`. Races are settled by the database: redeeming a pairing code is an `update … where redeemed_by is null returning`, so exactly one connection gets it |
+| The log, grants, connections, pairing codes | Postgres tables in migration `0002`: `acts`, `connections`, `grants` (with `parent` for the chain), `pairing_codes`. Status is a view over `acts` |
+| Live boards | Supabase Realtime **Broadcast**, sent from the database when an act is written, on a channel named by a separate random token per dossier. The message holds only the new revision number; the board then fetches through the API, which checks grants. Nothing readable travels over Realtime, so tables stay locked behind row level security as today |
+| Sign-in for people | Supabase Auth: GitHub and Google providers, today's magic links (custom SMTP for open sign-up), passkeys once they leave beta |
+| Sign-in for MCP clients | Supabase Auth's **OAuth 2.1 server** with dynamic client registration, so Claude Code, claude.ai and others connect by signing in instead of pasting a token. The token names the user and the client, which is what a connection is. Today's `dsr_` tokens stay as a fallback for clients that can't do OAuth |
+| Exports, images | Supabase Storage if exports outgrow a database row |
 
-The main reason is fit: a dossier is an ordered log of acts with one writer, and that is what a Durable Object is. It also ends polling, keeps everything with one vendor, costs little at this scale, and keeps the door to Artifacts open (decision 6).
+Things to watch:
 
-**Sign-in for people:**
+- **Betas.** The OAuth 2.1 server and passkeys are both in beta. Dynamic client registration is off by default and, per an open issue, accepts only `http(s)` redirect URIs, which blocks clients that use custom URL schemes. Claude Code's local redirect is fine. The fallback tokens cover the rest until it's fixed.
+- **Dynamic registration lets anyone register a client.** Keep user approval on for every client, and show the client's name in the consent screen and in the custody log.
+- **Free projects pause after a week idle.** Production needs the Pro plan, or at least something that touches the database daily.
+- **Ordering lives in SQL.** The act rules are checked twice: in `packages/core` (TypeScript, for clear errors and for other hosts) and in the `act()` functions (for the guarantee). Tests run the same fixtures against both.
 
-- **GitHub and Google** as upstream providers for the OAuth server. Nearly everyone connecting an agent has one, both give verified emails, and there are no emails to send.
-- **Passkeys** next. A person's sign-in becomes a key too, and approving a pickup can be a passkey signature: people vouch with the same kind of proof agents will.
-- Magic links only if asked for, since they need an email sender.
-- A hosted identity service (WorkOS, Clerk, Stytch) would handle all of it, MCP client registration included, but would put a vendor at the centre of the trust model. For a project about trust between agents, that's a part worth owning.
-
-**The alternative is to stay** on Vercel and Supabase. It works: Postgres functions can number acts and settle races (`add_cards` already bumps the revision atomically), and Supabase Realtime can replace polling. It costs no migration. The price is ordering logic in SQL functions, two vendors, and free projects that pause after a week idle.
-
-**Either way, keep the core portable.** `packages/core` holds the schema, act rules, status from acts, the brief builder and the layout (already a pure function), in plain TypeScript that runs in Workers, Node, the browser and the `dossier-read` library. Each host is a thin adapter around it.
-
-**When to move:** not before Phase 1, which tests the thesis on the current stack. The move opens Phase 2, when acts, grants and live updates arrive, and moving the existing dossiers is the first real use of export and import.
+**Keep the core portable.** `packages/core` holds the schema, the act rules, status from acts, the brief builder and the layout (already a pure function), in plain TypeScript with no Supabase or Next.js in it, so the `dossier-read` library and any other host use the same code.
 
 ## The open format
 
@@ -367,7 +354,7 @@ Write `spec/dossier-v0.md` from today's card types plus the item envelope. Add `
 *Done when* a second agent with only a link can use a research dossier, and E1 has a first result.
 
 **Phase 2 — Handover (4 weeks).**
-Move to Cloudflare: a Durable Object per dossier holding its log, D1, the OAuth server with GitHub and Google sign-in. Kinds; the handover item types; `hand_off` and `pick_up` with pairing codes, grants and revocation; the handover layout and custody timeline on the board. A Claude Code skill and hooks that write a handover dossier before compaction and at session end, and read one at session start. Run **E2** and **E3**.
+Migration `0002` (acts, connections, grants, pairing codes) and the `act()` functions; Supabase Auth's OAuth server for MCP sign-in, GitHub and Google for people; Realtime pings instead of polling; the view-link option. Kinds; the handover item types; `hand_off` and `pick_up` with pairing codes, grants and revocation; the handover layout and custody timeline on the board. A Claude Code skill and hooks that write a handover dossier before compaction and at session end, and read one at session start. Run **E2** and **E3**.
 *Done when* a coding session can stop, and a fresh session continues from the dossier alone.
 
 **Phase 3 — Many hands (3 weeks).**
@@ -395,11 +382,11 @@ Grants bound to keys where clients can sign; sealed items; checking platform att
 3. **How many acts?** Recommended: start with the acts in the language table and add one only when an experiment shows something agents or people needed and couldn't say. Namespaced extensions (`x-…`) for experiments.
 4. **Product or protocol?** A hosted service that is the best place to keep dossiers, or a spec that many hosts implement with this repo as the reference. Recommended: write the spec from the start, but don't court other implementers until the experiments say the format works.
 5. **Naming.** "Card" on the board and "item" in the format, or one word for both.
-6. **Standalone, or a format inside Artifacts?** Dossier could be a fifth Artifacts format next to quiz: data the server validates and renders, getting sign-in, sharing, versions, comments and Open in agent for free. Recommended: build it here first, where the format can change freely, on the same platform, with the handover prompt and Open in agent shaped like Artifacts', so moving it later is easy.
+6. **Standalone, or a format inside Artifacts?** Dossier could be a fifth Artifacts format next to quiz: data the server validates and renders, getting sign-in, sharing, versions, comments and Open in agent for free. Recommended: build it here first, where the format can change freely, with the handover prompt and Open in agent shaped like Artifacts', so moving it later is easy.
 
-7. **Where to host?** Recommended: Cloudflare (Workers, a Durable Object per dossier, D1, R2), moving at the start of Phase 2. The alternative is to stay on Vercel and Supabase.
-8. **Sign-in for people?** Recommended: GitHub and Google, then passkeys; no hosted identity vendor.
-9. **Should handover dossiers have a view link at all?** Recommended: yes, but off until the owner turns it on, while research dossiers keep theirs on.
+7. **Where to host?** *Decided:* Supabase, with the app on Vercel.
+8. **Sign-in for people?** Recommended: GitHub and Google through Supabase Auth, keeping magic links, and passkeys once they leave beta.
+9. **A view link for people?** *Decided:* yes, an option on every dossier. Recommended default: on for research dossiers, off for handover dossiers until turned on.
 
 ## First three steps
 
