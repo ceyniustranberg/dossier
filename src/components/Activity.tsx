@@ -5,7 +5,7 @@ import { CARD_LABELS, type Card, type Dossier, type LogLine } from "@/lib/types"
 
 /** Each act as a verb in a sentence: "bob's agent claimed “Move refunds to v2”". */
 const VERB: Record<string, string> = {
-  create: "started the dossier", update: "updated the summary", import: "imported the dossier",
+  create: "started the dossier", update: "updated the description of the dossier", import: "imported the dossier",
   add: "added", confirm: "confirmed", challenge: "challenged", supersede: "replaced", ask: "asked", answer: "answered",
   claim: "claimed", release: "released", complete: "finished", block: "marked as stuck", flag: "flagged", pin: "pinned", unpin: "unpinned",
   check: "checked the sources of", hand_off: "handed the dossier on", pick_up: "picked the dossier up", close: "closed the dossier",

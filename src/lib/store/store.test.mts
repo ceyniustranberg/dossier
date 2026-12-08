@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { migrate, pgliteDb, splitSql, type Db } from "./db.ts";
 import {
   addItems, agentHolder, approve, connectionFor, createDossier, handOff, importFile, linkHolder, listShared, load, open, perform,
-  personHolder, pickUp, revoke, setLink, upsertUser, StoreError,
+  personHolder, pickUp, revoke, setLink, updateHead, upsertUser, StoreError,
 } from "./store.ts";
 import { sanitizeItem } from "../../core/items.ts";
 import { toFile } from "../../core/format.ts";
@@ -109,6 +109,23 @@ describe("a handover, end to end", () => {
   test("closing ends it", async () => {
     await perform(db, id, ownerAgent, { act: "close", payload: { outcome: "fixed" } });
     assert.equal(await rule(perform(db, id, ownerPerson, { act: "pin", target: fact })), "closed");
+  });
+});
+
+describe("keeping the description current", () => {
+  test("the agent that picks a handover up can rewrite its title and brief; a reviewer can't", async () => {
+    const { id } = await createDossier(db, ownerAgent, { kind: "handover", title: "Flaky test: cause found", brief: "Next session should fix it", angle: "", query: "", clusters: ["A"] });
+    const { code } = await handOff(db, id, ownerAgent, { role: "successor" });
+    await pickUp(db, code, otherAgent);
+    await updateHead(db, id, otherAgent, { title: "Flaky test", brief: "Make the orders test pass every run" });
+    const o = await open(db, id, ownerAgent);
+    assert.equal(o.head.title, "Flaky test");
+    assert.equal(o.head.brief, "Make the orders test pass every run");
+    assert.ok(o.acts.some((a) => a.act === "update" && a.actor.key === otherAgent.key));
+
+    const review = await handOff(db, id, ownerAgent, { role: "reviewer" });
+    await pickUp(db, review.code, thirdAgent);
+    assert.equal(await rule(updateHead(db, id, thirdAgent, { brief: "nope" })), "not_granted");
   });
 });
 

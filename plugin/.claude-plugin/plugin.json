@@ -1,5 +1,5 @@
 {
   "name": "dossier",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Hand work from one agent to another with Dossier: write a handover dossier, hand it off with a one-time code, pick one up, and keep dossier ids through compaction."
 }

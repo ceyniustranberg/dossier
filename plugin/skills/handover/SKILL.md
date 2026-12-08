@@ -8,7 +8,7 @@ Write down where this task stands so that an agent with none of this conversatio
 
 If this session picked the task up from a dossier, continue that one instead of starting a new dossier: skip step 1, add only what is new in step 2 (with a `state` item that `supersedes` the old one), then hand it off.
 
-1. Call `start_dossier` with `kind: "handover"`, a short title, a one-sentence brief of the task, and 2 to 4 clusters for its main areas (for example the parts of the code involved).
+1. Call `start_dossier` with `kind: "handover"`, a short title and a one-sentence brief that say what the task is (not how far it got: that goes in the `state` item), and 2 to 4 clusters for its main areas (for example the parts of the code involved).
 2. Call `add_items` once with everything the next agent needs, each as its own typed item:
    - `goal`: what done means, with `criteria`.
    - `state`: where things stand now. Say `status: "reported"` for what you checked and `"inferred"` or `"assumed"` for the rest.

@@ -186,7 +186,7 @@ export function registerTools(server: McpServer) {
 
   server.registerTool("update_dossier", {
     title: "Update a dossier",
-    description: "Write or replace the summary (two short paragraphs, blank line between, plus 4-5 one-line takeaways), or change the title, brief or angle.",
+    description: "Write or replace the summary (two short paragraphs, blank line between, plus 4-5 one-line takeaways), or change the title, brief or angle. The owner's agents can, and so can any agent whose grant includes add (a worker or successor that picked the dossier up). Title and brief say what the task is, not how far it got: when you pick up a handover whose title or brief describe progress that is no longer true, rewrite them; where things stand goes in a state item.",
     inputSchema: z.object({
       dossier_id: Id,
       summary: z.string().max(3000).optional(),
