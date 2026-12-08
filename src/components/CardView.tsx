@@ -53,7 +53,7 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow, 
       <article className={cls} style={style} data-id={c.id} id={anchor} ref={ref}>
         <div className="kind">
           <span>{fileNo(file)} · opened {fmtDate(file.createdAt)}</span>
-          {file.example && <span className="stamp">Example</span>}
+          {file.example && <span className="stamp">example</span>}
         </div>
         <h2>{c.title || file.title}</h2>
         {c.angle && <div className="angle">{c.angle}</div>}

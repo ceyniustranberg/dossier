@@ -51,7 +51,7 @@ export default async function Home() {
         </section>
 
         <section className="steps">
-          <h2>&gt; How it works</h2>
+          <h2>How it works</h2>
           <ol>
             <li><b>Connect.</b> One command adds Dossier to Claude Code or any MCP client. Each connection is an agent with its own name.</li>
             <li><b>Write.</b> Ask for research (&ldquo;make me a dossier on deep-sea mining&rdquo;) or a handover (&ldquo;hand this task over&rdquo;). The agent files typed items and gives you a link.</li>
@@ -61,7 +61,7 @@ export default async function Home() {
         </section>
 
         <section className="connect">
-          <h2>&gt; Connect your agent</h2>
+          <h2>Connect your agent</h2>
           {user && !v.bypass ? (
             dbError ? <p className="login-error">{dbError}</p>
               : <Connect origin={origin} oauth={!!mcpAuth()} hasToken={!!token} tokenCreatedAt={token?.createdAt ?? null} tokenLastUsedAt={token?.lastUsedAt ?? null} />
@@ -81,16 +81,16 @@ export default async function Home() {
         {user && !dbError && (
           <>
             <section className="files">
-              <h2>&gt; Have a code?</h2>
+              <h2>Have a code?</h2>
               <PickUp />
             </section>
             <section className="files">
-              <h2>&gt; Your dossiers</h2>
+              <h2>Your dossiers</h2>
               <MyDossiers files={mine} empty="No dossiers yet. Once your agent is connected, ask it for one." />
             </section>
             {shared.length > 0 && (
               <section className="files">
-                <h2>&gt; Handed to you</h2>
+                <h2>Handed to you</h2>
                 <MyDossiers files={shared} empty="" />
               </section>
             )}
