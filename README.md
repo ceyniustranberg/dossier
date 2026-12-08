@@ -21,7 +21,8 @@ Then run `/mcp` in Claude Code and sign in. Each client you connect is its own a
 The Claude Code plugin adds `/dossier:handover` and `/dossier:pick-up`, and hooks that keep dossier ids through compaction. In Claude Code:
 
 ```
-/plugin install dossier --marketplace ceyniustranberg/dossier
+/plugin marketplace add ceyniustranberg/dossier
+/plugin install dossier@dossier
 ```
 
 ### Tools

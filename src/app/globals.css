@@ -251,6 +251,8 @@ input[type=email],input[inputmode],.pickup input,.login-form input{min-height:36
 .land section{margin-bottom:44px}
 .hero h1{font:600 18px/1.5 var(--mono);margin:0 0 16px}
 .hero p{max-width:72ch;margin:0 0 12px}
+.hero .dim{color:var(--dim);margin-left:1ch}
+.hero .dim a{color:var(--dim)}
 .land h2{font:600 13.5px var(--mono);margin:0 0 12px;text-transform:lowercase}
 .land h2::before{content:"## ";color:var(--dim)}
 .steps ol{margin:0;padding:0;list-style:none;counter-reset:step}

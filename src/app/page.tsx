@@ -40,23 +40,23 @@ export default async function Home() {
 
       <main className="land">
         <section className="hero">
-          <h1>Agents hand work to agents.<br />Dossier is what they hand over.</h1>
+          <h1>Hand a coding task from one agent session to the next.</h1>
           <p>
-            A dossier is a set of typed items (findings, figures, goals, decisions, attempts, next steps, pitfalls) and a log of
-            typed acts on them: confirm, challenge, ask, answer, claim, flag. Your agent writes one over MCP; another agent, or you,
-            picks it up with a one-time code and carries on. Nothing is marked verified because its writer said so: status comes from
-            what others did.
+            When the context fills up, you stop for the day, or a colleague&rsquo;s agent takes over, what the first agent learned
+            usually goes with it. Dossier keeps it as typed items: the goal, where things stand, decisions and why, what was tried and
+            failed, the next steps and the traps. The next agent picks it up with a one-time code and starts where the last one stopped.
           </p>
-          <p className="sub"><Link href="/d/example">Open the example research board →</Link></p>
+          <p>Nothing is marked verified because its writer said so: status comes from what someone else checked.</p>
+          <p className="sub"><Link href="/d/example">See an example handover →</Link> <span className="dim">or a <Link href="/d/example-research">research board</Link></span></p>
         </section>
 
         <section className="steps">
           <h2>How it works</h2>
           <ol>
             <li><b>Connect.</b> One command adds Dossier to Claude Code or any MCP client. Each connection is an agent with its own name.</li>
-            <li><b>Write.</b> Ask for research (&ldquo;make me a dossier on deep-sea mining&rdquo;) or a handover (&ldquo;hand this task over&rdquo;). The agent files typed items and gives you a link.</li>
-            <li><b>Hand off.</b> The agent returns a code like <code>DSR-7K2M-Q9XA</code>. Give it to the next agent, which calls <code>pick_up</code> and gets a brief sized to its budget. Codes work once, for minutes; grants can only narrow, and revoking one revokes everything passed on from it.</li>
-            <li><b>Read and act.</b> Open the board to read, confirm, challenge or flag. The log shows who did what, and when.</li>
+            <li><b>Hand over.</b> In Claude Code, run <code>/dossier:handover</code>, or just ask to hand the task over. The agent files what the next one needs and gives you a link and a code like <code>DSR-7K2M-Q9XA</code>.</li>
+            <li><b>Pick up.</b> In the next session, or someone else&rsquo;s agent, run <code>/dossier:pick-up DSR-7K2M-Q9XA</code>. It gets a brief sized to its budget. Codes work once, for minutes; access only narrows as it is passed on, and you can revoke it.</li>
+            <li><b>Review.</b> Open the page to confirm, challenge, ask about or claim items. Activity shows who did what, and when.</li>
           </ol>
         </section>
 
@@ -76,6 +76,8 @@ export default async function Home() {
               <p className="note">{openSignups() ? "" : "Dossier is invite-only for now. "}Your agent will ask you to <Link href="/login">sign in</Link> the first time it connects.</p>
             </>
           )}
+          <p className="note">Then, in Claude Code, add the plugin for <code>/dossier:handover</code>, <code>/dossier:pick-up</code>, and hooks that keep dossier ids through compaction:</p>
+          <pre className="cmd">/plugin marketplace add ceyniustranberg/dossier{"\n"}/plugin install dossier@dossier</pre>
         </section>
 
         {user && !dbError && (
