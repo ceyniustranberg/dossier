@@ -4,7 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "./supabase/server";
 import { authBypassed, emailAllowed, supabaseEnv } from "./supabase/env";
 import { LIMITS, check, type Bucket } from "./ratelimit";
-import { RepoError, meta, type DossierMeta } from "./repo";
+import { RepoError } from "./repo";
 
 export type AuthState =
   /** Dev build with Supabase unconfigured or `DOSSIER_AUTH=off`: the prototype runs wide open. */
@@ -41,14 +41,13 @@ export const verifySession = cache(async (): Promise<AuthState> => {
 
 /**
  * Who is looking at a page. `bypass` is the dev-only `DOSSIER_AUTH=off` (or Supabase unconfigured
- * in dev), where the local viewer is treated as the owner of every dossier.
+ * in dev).
  */
 export async function viewer(): Promise<{ user: User | null; bypass: boolean }> {
   const s = await verifySession();
   return { user: s.mode === "on" ? s.user : null, bypass: s.mode === "off" };
 }
 
-export const owns = (v: { user: User | null; bypass: boolean }, owner: string) => v.bypass || v.user?.id === owner;
 
 /** True when the caller may use the app. */
 export async function isAuthorised(): Promise<boolean> {
@@ -58,8 +57,7 @@ export async function isAuthorised(): Promise<boolean> {
 
 /**
  * Guard for route handlers. Returns a Response to send back, or null to continue.
- * Every API route calls this before spending a model token. Pass a bucket to
- * apply a per-user rate limit as well.
+ * Pass a bucket to apply a per-user rate limit as well.
  */
 export async function guard(bucket?: Bucket): Promise<Response | null> {
   const s = await verifySession();
@@ -79,18 +77,6 @@ export async function guard(bucket?: Bucket): Promise<Response | null> {
       );
   }
   return null;
-}
-
-/**
- * Guard for routes that change a dossier: signed in, within the rate limit, and the owner.
- * Anyone else gets a 404, so the response does not confirm that an unlisted id exists.
- */
-export async function ownerGuard(id: string, bucket?: Bucket): Promise<{ meta: DossierMeta } | Response> {
-  const denied = await guard(bucket);
-  if (denied) return denied;
-  const [v, m] = await Promise.all([viewer(), meta(id)]);
-  if (!m || !owns(v, m.owner)) return Response.json({ error: "No such dossier." }, { status: 404 });
-  return { meta: m };
 }
 
 /** A RepoError as a JSON response; anything else is logged and reported generically. */

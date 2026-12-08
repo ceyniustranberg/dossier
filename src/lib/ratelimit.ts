@@ -14,8 +14,6 @@ export const LIMITS = {
   images: { max: 15, windowMs: 60_000 },
   // MCP tool calls from the user's own agent; a dossier is a handful of these.
   mcp: { max: 120, windowMs: 60_000 },
-  // Card drags saved from the board.
-  board: { max: 240, windowMs: 60_000 },
   // Issuing or revoking the personal MCP token.
   token: { max: 10, windowMs: 60_000 },
 } as const satisfies Record<string, Limit>;

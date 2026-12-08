@@ -38,8 +38,8 @@ export default async function Home() {
           <h1>Ask your agent for a dossier.<br />Get a live research board.</h1>
           <p>
             Dossier is an MCP server. Connect it to Claude Code, Cursor or any agent that speaks MCP, then ask for research
-            the way you normally would. Your agent searches the web, and files what it finds as cards on a board you can
-            open, rearrange and share: findings, figures, timelines, players, articles, debates and open questions.
+            the way you normally would. Your agent searches the web, and files what it finds as cards on a live board you can
+            open and share: findings, figures, timelines, players, articles, debates and open questions.
           </p>
           <p className="sub"><Link href="/d/example">Open the example board →</Link></p>
         </section>
@@ -50,7 +50,7 @@ export default async function Home() {
             <li><b>Connect.</b> One command adds Dossier to your agent.</li>
             <li><b>Ask.</b> &ldquo;Make me a dossier on deep-sea mining.&rdquo; If the topic is broad, your agent asks which angle you want.</li>
             <li><b>Watch.</b> Your agent replies with a link. Cards land on the board while it researches.</li>
-            <li><b>Explore.</b> Drag cards around and share the link. Ask your agent to dig deeper into any card, or to add images of it, and the new cards branch off it.</li>
+            <li><b>Explore.</b> Pan, zoom and share the link. Everything else goes through your agent: ask it to dig deeper into any card, add images of it, or delete a dossier, and the board follows.</li>
           </ol>
         </section>
 

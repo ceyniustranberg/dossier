@@ -42,8 +42,7 @@ main{flex:1;position:relative;min-height:0}
 .tab span{font:500 11px var(--mono);opacity:.7;margin-right:10px;letter-spacing:.06em}
 
 .card{position:absolute;width:340px;background:var(--paper);border:1px solid var(--line);border-radius:0;box-shadow:var(--shadow);
-  padding:12px 14px 10px;font:400 13px/1.55 var(--mono);cursor:grab;animation:drop .28s ease-out}
-.card.dragging{cursor:grabbing;border-color:var(--manila)}
+  padding:12px 14px 10px;font:400 13px/1.55 var(--mono);animation:drop .28s ease-out}
 .card:hover{border-color:var(--ink2)}
 @keyframes drop{from{transform:translateY(-6px) scale(1.02)}to{transform:none}}
 @media (prefers-reduced-motion: reduce){.card{animation:none}}
@@ -97,7 +96,6 @@ main{flex:1;position:relative;min-height:0}
 .file .t b{display:block;font:600 15px/1.2 var(--display);overflow-wrap:anywhere}
 .file .t small{font:400 11px var(--mono);color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
 .file button{border:0;background:none;color:var(--blue);font-weight:500;padding:4px}
-.file button.del{color:var(--red)}
 .empty{color:var(--ink2);padding:6px 0}
 @media (max-width:640px){
   .bar{gap:8px}
@@ -155,11 +153,11 @@ main{flex:1;position:relative;min-height:0}
 
 /* image tiles */
 .card.gallery .kind em{color:var(--ink2)}
-.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:2px 0 8px}
-.gallery a{display:block;height:86px;border:1px solid var(--line);
+.card>.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:2px 0 8px}
+.card>.gallery a{display:block;height:86px;border:1px solid var(--line);
   background:repeating-linear-gradient(135deg,transparent 0 9px,var(--line) 9px 10px)}
-.gallery a:hover{border-color:var(--manila)}
-.gallery img{display:block;width:100%;height:100%;object-fit:cover}
+.card>.gallery a:hover{border-color:var(--manila)}
+.card>.gallery img{display:block;width:100%;height:100%;object-fit:cover}
 
 /* ---- board page: live indicator, status toast, empty state -------------------------------- */
 a.mark{color:inherit;text-decoration:none}
@@ -203,3 +201,38 @@ a.btn{color:inherit;text-decoration:none}
 .files .file{border-radius:0}
 .files .file a{color:var(--blue);font-weight:500;text-decoration:none;padding:4px}
 @media (max-width:640px){.cmd-row{flex-direction:column;align-items:stretch}}
+
+/* ---- reading view ------------------------------------------------------------------------- */
+.seg{display:flex;flex:none;border:1px solid var(--line)}
+.seg button{border:0;background:none;padding:6px 12px;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--manila);color:var(--manila-ink)}
+
+.read{position:absolute;inset:0;overflow:auto;scroll-behavior:smooth;background:var(--ground)}
+@media (prefers-reduced-motion: reduce){.read{scroll-behavior:auto}}
+.read-nav{position:sticky;top:0;z-index:4;display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:var(--ground);border-bottom:1px solid var(--line);scrollbar-width:none}
+.read-nav a{flex:none;display:flex;align-items:baseline;gap:8px;padding:5px 10px;border:1px solid var(--line);color:var(--ink2);text-decoration:none;
+  font:500 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.read-nav a:hover{color:var(--ink);border-color:var(--ink2)}
+.read-nav a.on{color:var(--manila-ink);background:var(--manila);border-color:var(--manila)}
+.read-nav span{opacity:.6;font-size:10px}
+.read-nav small{opacity:.6;font-size:10px}
+
+.read-body{max-width:1180px;margin:0 auto;padding:28px 16px 120px}
+.read-summary{max-width:760px;margin-bottom:48px}
+.read-cluster{margin-bottom:48px;scroll-margin-top:64px}
+.read-cluster>.tab{position:relative;display:inline-block;min-width:260px;max-width:100%;margin:0 0 14px}
+.masonry{columns:340px 3;column-gap:14px}
+.entry{break-inside:avoid;margin-bottom:14px}
+
+.card.flow{position:relative;left:auto;top:auto;width:auto;animation:none}
+.card.flow.summary{width:auto}
+.card.flow[id]{scroll-margin-top:72px}
+.card.flow:target{border-color:var(--manila);box-shadow:0 0 0 1px var(--manila)}
+.rel-link{display:block;margin-top:4px;font:400 11.5px var(--mono);color:var(--blue);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rel-link::before{content:"\21C4  ";color:var(--ink2)}
+.rel-link:hover{text-decoration:underline}
+.branch{margin:8px 0 0 14px;padding-left:12px;border-left:2px solid var(--manila)}
+.branch>summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--manila);padding:4px 0}
+.branch>.entry,.branch>details{margin-top:8px;margin-bottom:0}
+@media (max-width:640px){.read-body{padding-top:20px}.read-cluster>.tab{min-width:0}}

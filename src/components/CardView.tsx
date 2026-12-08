@@ -7,22 +7,25 @@ interface Props {
   example: boolean;
   createdAt: number;
   fileTitle: string;
-  dragging: boolean;
-  z?: number;
-  measure: (id: string, el: HTMLElement | null) => void;
+  /** Canvas only: reports the rendered size so the layout can place the card. */
+  measure?: (id: string, el: HTMLElement | null) => void;
+  /** Render in normal document flow (the reading view) instead of absolutely placed on the canvas. */
+  flow?: boolean;
 }
 
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-function CardViewInner({ card: c, example, createdAt, fileTitle, dragging, z, measure }: Props) {
+function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow }: Props) {
   const file = { example, createdAt, title: fileTitle };
-  const style = { left: c.x, top: c.y, zIndex: z };
-  const cls = `card ${c.t}${dragging ? " dragging" : ""}`;
+  const style = flow ? undefined : { left: c.x, top: c.y };
+  const cls = `card ${c.t}${flow ? " flow" : ""}`;
+  const ref = (el: HTMLElement | null) => measure?.(c.id, el);
+  const anchor = flow ? `card-${c.id}` : undefined;
 
   if (c.t === "summary") {
     const paras = (c.body || "").split(/\n+/).filter(Boolean);
     return (
-      <article className={cls} style={style} data-id={c.id} ref={(el) => measure(c.id, el)}>
+      <article className={cls} style={style} data-id={c.id} id={anchor} ref={ref}>
         <div className="kind">
           <span>{fileNo(file)} · opened {fmtDate(file.createdAt)}</span>
           {file.example && <span className="stamp">Example</span>}
@@ -45,7 +48,7 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, dragging, z, me
     : null;
 
   return (
-    <article className={cls} style={style} data-id={c.id} ref={(el) => measure(c.id, el)}>
+    <article className={cls} style={style} data-id={c.id} id={anchor} ref={ref}>
       <div className="kind">
         <span>{CARD_LABELS[c.t]}</span>
         {(c.t === "lead" || c.t === "picture") && <em>unverified</em>}
