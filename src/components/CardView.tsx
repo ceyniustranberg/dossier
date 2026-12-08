@@ -10,11 +10,7 @@ interface Props {
   example: boolean;
   createdAt: number;
   fileTitle: string;
-  /** Canvas only: reports the rendered size so the layout can place the card. */
-  measure?: (id: string, el: HTMLElement | null) => void;
-  /** Render in normal document flow (the reading view) instead of absolutely placed on the canvas. */
-  flow?: boolean;
-  /** Acts this viewer may send from the board, and where to send them. Reading view only. */
+  /** Acts this viewer may send from the board, and where to send them. */
   acts?: string[];
   onAct?: OnAct;
 }
@@ -40,17 +36,15 @@ function ActMenu({ card: c, acts, onAct }: { card: Card; acts: string[]; onAct: 
 
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow, acts, onAct }: Props) {
+function CardViewInner({ card: c, example, createdAt, fileTitle, acts, onAct }: Props) {
   const file = { example, createdAt, title: fileTitle };
-  const style = flow ? undefined : { left: c.x, top: c.y };
-  const cls = `card ${c.t}${flow ? " flow" : ""}`;
-  const ref = (el: HTMLElement | null) => measure?.(c.id, el);
-  const anchor = flow ? `card-${c.id}` : undefined;
+  const cls = `card ${c.t}`;
+  const anchor = `card-${c.id}`;
 
   if (c.t === "summary") {
     const paras = (c.body || "").split(/\n+/).filter(Boolean);
     return (
-      <article className={cls} style={style} data-id={c.id} id={anchor} ref={ref}>
+      <article className={cls} data-id={c.id} id={anchor}>
         <div className="kind">
           <span>{fileNo(file)} · opened {fmtDate(file.createdAt)}</span>
           {file.example && <span className="stamp">example</span>}
@@ -76,7 +70,7 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow, 
   const step = c.t === "next_step" ? c.step ?? { state: "open" as const } : undefined;
   const flags = c.flags ?? [];
   return (
-    <article className={`${cls}${c.status === "superseded" ? " old" : ""}${c.pinned ? " pinned" : ""}`} style={style} data-id={c.id} id={anchor} ref={ref}>
+    <article className={`${cls}${c.status === "superseded" ? " old" : ""}${c.pinned ? " pinned" : ""}`} data-id={c.id} id={anchor}>
       <div className="kind">
         <span>{CARD_LABELS[c.t as Exclude<Card["t"], "summary">]}{c.pinned ? " · pinned" : ""}</span>
         {badge && <em className={`st st-${c.status}`} title={c.confirmations ? `${c.confirmations} confirmation${c.confirmations === 1 ? "" : "s"}` : undefined}>{badge}</em>}
@@ -144,11 +138,11 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow, 
       {!!c.sources?.length && (
         <ul className="srcs">{c.sources.map((s) => <li key={s.url}><a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer" title={s.title}>{host(s.url)}</a></li>)}</ul>
       )}
-      {(link || c.author || (flow && acts?.length && onAct)) && (
+      {(link || c.author || (acts?.length && onAct)) && (
         <div className="foot">
           {link && <a href={link.href} target="_blank" rel="noopener noreferrer">{link.text}</a>}
           {c.author && <span className="by">by {c.author}</span>}
-          {flow && acts?.length && onAct ? <ActMenu card={c} acts={acts} onAct={onAct} /> : null}
+          {acts?.length && onAct ? <ActMenu card={c} acts={acts} onAct={onAct} /> : null}
         </div>
       )}
     </article>

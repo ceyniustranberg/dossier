@@ -70,7 +70,7 @@ export function ReadingView({ dossier: d, onAct }: { dossier: Dossier; onAct?: O
     const rel = c.rel && c.rel !== c.id ? byId.get(c.rel) : undefined;
     return (
       <div className="entry" key={c.id}>
-        <CardView card={c} {...file} flow acts={d.me?.acts} onAct={onAct} />
+        <CardView card={c} {...file} acts={d.me?.acts} onAct={onAct} />
         {rel && <a className="rel-link" href={`#card-${rel.id}`}>Related: {rel.title || rel.t}</a>}
         {galleries.map((g) => <div className="branch" key={g.id}>{entry(g)}</div>)}
         {deeper.length > 0 && (
@@ -93,7 +93,7 @@ export function ReadingView({ dossier: d, onAct }: { dossier: Dossier; onAct?: O
         ))}
       </nav>
       <div className="read-body">
-        {root && <div className="read-summary"><CardView card={root} {...file} flow /></div>}
+        {root && <div className="read-summary"><CardView card={root} {...file} /></div>}
         {names.map((name, i) => (typed && !sections[i].length ? null :
           <section key={i} id={`cluster-${i}`} data-cluster={i} className="read-cluster">
             <h2 className="tab"><span>{num(i)}</span>{name}</h2>

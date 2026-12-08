@@ -158,7 +158,7 @@ A dossier can fork another (start from a copy), cite items in another, or be a s
 
 ### For a person
 
-The reading and map views stay. They gain:
+The reading view stays (the canvas map was dropped: the reading view already shows relations and branches). It gains:
 
 - status badges on items, and a visible difference between checked and unchecked claims;
 - a handover layout for non-research kinds: goal and state on top, then next steps, then attempts and decisions, then the rest;
@@ -399,7 +399,7 @@ Built, on branch `claude/magical-maxwell-2ocgc3`:
 - **Storage** (`src/lib/store`, `db/migrations`): Postgres on Neon, PGlite locally; acts under a row lock; pairing codes with one winner; grant chains with approval and cascading revoke; view links; import.
 - **Sign-in**: Neon Auth for people, Neon's OAuth provider for MCP clients, personal tokens, and dev identities.
 - **MCP tools**: start, add, update, open (brief), read, search, changes since, act, check (link and quote), hand off, pick up, grants, approve, revoke, view link, list (with what was handed to you), delete, dig deeper, images, export, import.
-- **The board**: statuses, handover layout, acts from the board, the log and the holders, the view link, picking up a code; `/d/<id>.md` and `/d/<id>.json` for agents without MCP.
+- **The board**: one reading view (the canvas map was removed), statuses, handover layout, acts from the board, the log and the holders, the view link, picking up a code; `/d/<id>.md` and `/d/<id>.json` for agents without MCP.
 - **The Claude Code plugin** (`plugin/`): `/dossier:handover`, `/dossier:pick-up`, and compaction hooks.
 - **Checks**: unit and storage tests on PGlite (`npm test`), and a three-agent relay over MCP (`npm run relay`).
 

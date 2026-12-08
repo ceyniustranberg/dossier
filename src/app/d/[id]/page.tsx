@@ -9,11 +9,10 @@ export const metadata: Metadata = { title: "Dossier", robots: { index: false, fo
 
 export default async function DossierPage({ params, searchParams }: PageProps<"/d/[id]">) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const view = sp.view === "map" ? "map" : "read";
-  if (id === "example") return <DossierView initial={EXAMPLE} rev={0} updatedAt={0} example view={view} />;
+  if (id === "example") return <DossierView initial={EXAMPLE} rev={0} updatedAt={0} example />;
   const key = typeof sp.k === "string" ? sp.k : null;
   const r = await openForWeb(id, key);
   if (!r) notFound();
   const board = await boardFor(r.o, r.via, r.signedIn);
-  return <DossierView initial={board} rev={r.o.head.rev} updatedAt={r.o.head.updatedAt} view={view} linkKey={key ?? undefined} />;
+  return <DossierView initial={board} rev={r.o.head.rev} updatedAt={r.o.head.updatedAt} linkKey={key ?? undefined} />;
 }
