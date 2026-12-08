@@ -306,9 +306,15 @@ What the new design asks of the host, and where each lands:
 Things to watch:
 
 - **Betas.** The OAuth 2.1 server and passkeys are both in beta. Dynamic client registration is off by default and, per an open issue, accepts only `http(s)` redirect URIs, which blocks clients that use custom URL schemes. Claude Code's local redirect is fine. The fallback tokens cover the rest until it's fixed.
+- **Client registration is moving.** The MCP spec now prefers client ID metadata documents over dynamic registration, and some auth libraries have stopped enabling dynamic registration by default. Check which of the two Supabase's OAuth server supports, and which ones Claude Code and other clients use, before building on it.
 - **Dynamic registration lets anyone register a client.** Keep user approval on for every client, and show the client's name in the consent screen and in the custody log.
 - **Free projects pause after a week idle.** Production needs the Pro plan, or at least something that touches the database daily.
 - **Ordering lives in SQL.** The act rules are checked twice: in `packages/core` (TypeScript, for clear errors and for other hosts) and in the `act()` functions (for the guarantee). Tests run the same fixtures against both.
+
+**Considered and not chosen:**
+
+- **Cloudflare** (Workers, a Durable Object per dossier, D1), the stack Artifacts runs on. It fits the act log best, but sign-in for people and MCP clients would have to be built by hand.
+- **Convex.** Its mutations are TypeScript functions that run as transactions, and its queries push updates to clients on their own, which suits acts and live boards well. But MCP sign-in needs a community OAuth component that is still in beta.
 
 **Keep the core portable.** `packages/core` holds the schema, the act rules, status from acts, the brief builder and the layout (already a pure function), in plain TypeScript with no Supabase or Next.js in it, so the `dossier-read` library and any other host use the same code.
 
