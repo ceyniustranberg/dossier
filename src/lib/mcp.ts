@@ -8,6 +8,7 @@ import { ACTS, ACT_HELP, FLAG_KINDS, HANDOVER_TYPES, ITEM_TYPES, KINDS, RESEARCH
 import { parseFile, toFile } from "@/core/format";
 import { searchItems } from "@/core/search";
 import type { Evidence, Item } from "@/core/types";
+import { shownActs } from "./board";
 import { checkItem } from "./check";
 import { imagesFrom } from "./images";
 import type { Caller } from "./mcp-auth";
@@ -128,15 +129,8 @@ function evidenceOf(list: z.infer<typeof EvidenceIn>[] | undefined): Evidence[] 
   return s?.evidence;
 }
 
-/** Ids of items the viewer may see, for filtering acts and answers. */
+/** Ids of items the viewer may see. */
 const visibleIds = (o: Opened) => new Set(o.visible.map((i) => i.id));
-
-function shownActs(o: Opened, sinceRev = 0) {
-  const ids = visibleIds(o);
-  return o.acts.filter((a) => a.rev > sinceRev && (!a.target || ids.has(a.target)))
-    // Grant bookkeeping is for the owner's side; others see that it happened, not to whom.
-    .filter((a) => o.viewer.owner || !["hand_off", "approve", "revoke", "set_link"].includes(a.act));
-}
 
 // ---- tools -----------------------------------------------------------------------------------------
 

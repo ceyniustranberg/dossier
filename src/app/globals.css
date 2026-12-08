@@ -236,3 +236,49 @@ a.btn{color:inherit;text-decoration:none}
 .branch>summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--manila);padding:4px 0}
 .branch>.entry,.branch>details{margin-top:8px;margin-bottom:0}
 @media (max-width:640px){.read-body{padding-top:20px}.read-cluster>.tab{min-width:0}}
+
+/* ---- the dossier language on the board ---- */
+.kind .st{font-style:normal;color:var(--ink2)}
+.kind .st-verified,.kind .st-worked,.kind .st-step-done{color:#5BD17A}
+.kind .st-disputed,.kind .st-failed,.kind .st-step-blocked,.kind .st-stale{color:var(--red)}
+.kind .st-inferred,.kind .st-assumed,.kind .st-partial,.kind .st-step-claimed{color:var(--manila)}
+.card.old{opacity:.55}
+.card.old h3{text-decoration:line-through}
+.card.pinned{border-color:var(--manila)}
+.card h4{font:500 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin:8px 0 4px}
+.card ul.plain{margin:0 0 8px;padding-left:16px}
+.card .avoid{border-left:3px solid var(--red);padding-left:8px}
+.card .flag{font:400 12px var(--mono);color:var(--red);margin:4px 0}
+.card .ref code{font:400 12px var(--mono);overflow-wrap:anywhere}
+.card.goal{border-color:var(--manila)}
+.card.pitfall{border-left:3px solid var(--red)}
+.card.next_step{border-left:3px solid var(--blue)}
+.srcs.ev em.ok{color:#5BD17A;font-style:normal}
+.srcs.ev em.bad{color:var(--red);font-style:normal}
+.foot .by{font:400 11px var(--mono);color:var(--ink2);margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actmenu{position:relative}
+.actmenu summary{list-style:none;cursor:pointer;font:500 12px var(--mono);color:var(--blue)}
+.actmenu summary::-webkit-details-marker{display:none}
+.actmenu[open]>div{position:absolute;right:0;bottom:100%;z-index:3;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);padding:4px;min-width:120px}
+.actmenu[open]>div button{text-align:left;padding:5px 8px}
+
+main.with-panel .read{right:min(380px,90vw)}
+.panel{position:absolute;top:0;right:0;bottom:0;width:min(380px,90vw);overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:14px 16px;z-index:4;font-size:13px}
+.panel h3{font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;margin:6px 0 8px}
+.panel h3 small{color:var(--ink2);font-weight:400}
+.panel section{margin-bottom:18px}
+.panel .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cmd.small{font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.grants{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.grants li{border:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:3px}
+.grants li small{color:var(--ink2)}
+.grants li.g-revoked,.grants li.g-expired{opacity:.5}
+.grants li.g-pending{border-color:var(--manila)}
+.log{list-style:none;margin:0;padding:0;font:400 12px/1.4 var(--mono)}
+.log li{display:grid;grid-template-columns:34px 1fr;gap:2px 6px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.log .rev{color:var(--ink2)}
+.log time{grid-column:2;color:var(--ink2);font-size:11px}
+.log a{color:var(--blue)}
+.pickup{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pickup input{font:500 15px var(--mono);letter-spacing:.06em;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;width:200px}
+.login-form button.secondary{background:var(--paper);color:var(--ink)}

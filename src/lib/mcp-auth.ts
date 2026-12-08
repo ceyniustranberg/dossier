@@ -40,8 +40,9 @@ export async function identify(req: Request, bearer: string | undefined): Promis
     const name = dev[1].toLowerCase();
     const userId = `dev-${name}`;
     await upsertUser(db, { id: userId, email: `${name}@dev.local`, name });
-    const connectionId = await connectionFor(db, userId, `dev:${name}`, `${name}'s dev agent`, "dev");
-    return { holder: agentHolder(connectionId, userId, `${name}'s agent`), userId, connectionId, via: "dev", origin };
+    const label = name === "you" ? "your dev agent" : `${name}'s agent`;
+    const connectionId = await connectionFor(db, userId, `dev:${name}`, label, "dev");
+    return { holder: agentHolder(connectionId, userId, label), userId, connectionId, via: "dev", origin };
   }
 
   if (bearer.startsWith("dsr_")) {

@@ -15,6 +15,13 @@ const nextConfig: NextConfig = {
   turbopack: { root: path.join(__dirname) },
   // PGlite (local development and tests only) ships its own wasm and must not be bundled.
   serverExternalPackages: ["@electric-sql/pglite"],
+  // Agents read a dossier at /d/<id>.md (the brief) or /d/<id>.json (the open file format).
+  async rewrites() {
+    return [
+      { source: "/d/:id.md", destination: "/api/dossiers/:id/brief" },
+      { source: "/d/:id.json", destination: "/api/dossiers/:id/brief?format=json" },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
