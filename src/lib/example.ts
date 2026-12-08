@@ -1,8 +1,8 @@
 import type { Dossier } from "./types";
 
-/** Hand-written sample file shown until the user researches something. */
+/** A hand-written research board, shown at /d/example-research. */
 export const EXAMPLE: Dossier = {
-  "id": "example",
+  "id": "example-research",
   "example": true,
   "query": "flying cars",
   "title": "Flying cars",

@@ -7,15 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test 'src/**/*.test.mts'"
+    "test": "node --test 'src/**/*.test.mts'",
+    "spec:schema": "node scripts/spec-schema.mts",
+    "relay": "node scripts/relay.mjs"
   },
   "dependencies": {
-    "@fontsource/bricolage-grotesque": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/ibm-plex-sans": "^5.3.0",
     "@modelcontextprotocol/server": "^2.2.0",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.116.0",
+    "@neon/oauth": "^0.3.0",
+    "@neondatabase/auth": "^0.7.0-beta",
+    "@neondatabase/serverless": "^1.2.2",
     "mcp-handler": "^2.2.0",
     "next": "^16.3.8",
     "react": "19.2.8",
@@ -24,6 +25,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

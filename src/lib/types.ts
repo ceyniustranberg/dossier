@@ -1,6 +1,9 @@
-export type CardType =
-  | "summary" | "fact" | "stat" | "timeline" | "player" | "article"
-  | "lead" | "debate" | "question" | "chart" | "picture" | "gallery";
+import type { ItemType, Kind, Status, StepState } from "@/core/language";
+import type { ArtifactRef, Evidence } from "@/core/types";
+export { TYPE_LABELS as CARD_LABELS } from "@/core/language";
+
+/** An item on the board. The board was built for research cards; handover items use the same frame. */
+export type CardType = ItemType;
 
 export interface Source { title: string; url: string }
 
@@ -45,6 +48,50 @@ export interface Card {
   images?: FoundImage[];
   /** "agent" when the user's own agent wrote the card over MCP, so its links are the agent's citations */
   via?: "agent";
+  /** summary only: no summary is coming (handovers need none), so don't say one is being written */
+  quiet?: boolean;
+
+  // ---- what the act log says about it (worked out on the server) ----
+  status?: Status;
+  author?: string;
+  flags?: { kind: string; by: string; reason?: string }[];
+  pinned?: boolean;
+  confirmations?: number;
+  challenges?: number;
+  /** `mine`: the person looking at the board holds the claim. */
+  step?: { state: StepState; claimant?: string; reason?: string; mine?: boolean };
+  supersededBy?: string;
+  answeredBy?: string;
+  priority?: number;
+  evidence?: Evidence[];
+  valid_until?: string;
+
+  // ---- handover fields ----
+  criteria?: string[];
+  alternatives?: string[];
+  decided_by?: string;
+  outcome?: "worked" | "failed" | "partial";
+  source?: string;
+  avoid?: string;
+  ref?: ArtifactRef;
+  aliases?: string[];
+  to?: string;
+}
+
+/** One line of the act log, as the board shows it. */
+export interface LogLine { rev: number; act: string; target?: string; actor: string; reason?: string; at: number; kind?: string }
+
+/** A grant, as the owner's side sees it on the board. */
+export interface GrantView { id: string; holder: string; kind: string; state: "active" | "pending" | "revoked" | "expired"; rights: string; parent?: string }
+
+/** What the person looking at the board may do. */
+export interface Me {
+  signedIn: boolean;
+  owner: boolean;
+  /** Acts this viewer may perform from the board. */
+  acts: string[];
+  /** How the viewer got in: owner, a grant, or the view link. */
+  via: "owner" | "grant" | "link" | "example";
 }
 
 export interface Tab { x: number; y: number; top: boolean }
@@ -59,15 +106,18 @@ export interface Dossier {
   tabs: Tab[];
   cards: Card[];
   example?: boolean;
+  kind?: Kind;
+  rev?: number;
+  closed?: { outcome: string; successor?: string };
+  log?: LogLine[];
+  me?: Me;
+  /** Owner's side only. */
+  grants?: GrantView[];
+  hasLink?: boolean;
 }
 
 export type Size = { w: number; h: number };
 export type Sizes = Record<string, Size>;
-
-export const CARD_LABELS: Record<Exclude<CardType, "summary">, string> = {
-  fact: "Finding", stat: "Figure", timeline: "Timeline", player: "Player", article: "Article",
-  lead: "Coverage lead", debate: "Debate", question: "Open question", chart: "Chart", picture: "Picture lead", gallery: "Images",
-};
 
 export const fileNo = (d: Pick<Dossier, "example" | "createdAt">) =>
   d.example ? "DOS-0000" : "DOS-" + String(d.createdAt % 10000).padStart(4, "0");

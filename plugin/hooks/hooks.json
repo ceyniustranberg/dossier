@@ -1,0 +1,11 @@
+{
+  "description": "Keep Dossier ids and revisions through compaction, and catch up on them afterwards.",
+  "hooks": {
+    "PreCompact": [
+      { "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/pre-compact.sh\"", "timeout": 5 }] }
+    ],
+    "SessionStart": [
+      { "matcher": "compact|resume", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.sh\"", "timeout": 5 }] }
+    ]
+  }
+}

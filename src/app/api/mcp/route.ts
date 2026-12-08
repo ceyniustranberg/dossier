@@ -1,36 +1,51 @@
-import { after } from "next/server";
-import { createMcpHandler, getPublicOrigin, withMcpAuth } from "mcp-handler";
-import { INSTRUCTIONS, registerTools, type Caller } from "@/lib/mcp";
-import { RepoError, findToken, touchToken } from "@/lib/repo";
-import { emailAllowed } from "@/lib/supabase/env";
+import { createMcpHandler, withMcpAuth } from "mcp-handler";
+import { INSTRUCTIONS, registerTools } from "@/lib/mcp";
+import { AuthServerUnavailableError, identify, type Caller } from "@/lib/mcp-auth";
+import { mcpResource } from "@/lib/neon-auth";
+import { RepoError } from "@/lib/repo";
 
-// add_images fetches up to 10 outside pages; everything else returns in well under a second.
+// add_images and check_item fetch outside pages; everything else returns in well under a second.
 export const maxDuration = 60;
 
 const handler = createMcpHandler(registerTools, {
-  serverInfo: { name: "dossier", version: "1.0.0" },
+  serverInfo: { name: "dossier", version: "2.0.0" },
   instructions: INSTRUCTIONS,
   // Never log requests: the bearer token travels in them.
   verboseLogs: false,
 });
 
 /**
- * Personal tokens from the website. Only the sha256 is stored; the allowlist is checked again on
- * every request, so removing an address from DOSSIER_ALLOWED_EMAILS cuts its agent off at once.
+ * identify() runs before mcp-handler's own wrapper so that an outage of the auth server answers
+ * 503 (try again) rather than 401, which would send a client back through sign-in for nothing.
  */
-async function verify(req: Request, bearer?: string) {
-  let owner;
-  try { owner = await findToken(bearer); } catch (e) {
-    if (e instanceof RepoError) console.error("[mcp] token lookup failed:", e.message);
-    return undefined;
+const seen = new WeakMap<Request, Caller | undefined>();
+
+const authed = withMcpAuth(
+  handler,
+  (req) => {
+    const c = seen.get(req);
+    return c ? { token: "redacted", clientId: c.connectionId, scopes: [], extra: { ...c } } : undefined;
+  },
+  {
+    required: true,
+    // Clients find the authorization server here (RFC 9728), at the path inserted before /api/mcp.
+    resourceMetadataPath: "/.well-known/oauth-protected-resource/api/mcp",
+    resourceUrl: mcpResource()?.replace(/\/api\/mcp$/, ""),
+  },
+);
+
+async function route(req: Request): Promise<Response> {
+  const [type, token] = req.headers.get("Authorization")?.split(" ") ?? [];
+  const bearer = type?.toLowerCase() === "bearer" ? token : undefined;
+  try {
+    seen.set(req, await identify(req, bearer));
+  } catch (e) {
+    if (e instanceof AuthServerUnavailableError || (e instanceof RepoError && e.status === 503))
+      return Response.json({ error: "Sign-in service is unavailable. Try again shortly." }, { status: 503, headers: { "Retry-After": "10" } });
+    console.error("[mcp] identify failed:", e instanceof Error ? e.message : e);
+    seen.set(req, undefined);
   }
-  if (!owner || !emailAllowed(owner.email)) return undefined;
-  // last_used_at is for the website's token panel; don't make the agent wait for it.
-  if (!owner.lastUsedAt || Date.now() - owner.lastUsedAt > 60_000) after(() => touchToken(owner.tokenId));
-  const extra: Caller = { userId: owner.userId, email: owner.email, origin: process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || getPublicOrigin(req) };
-  return { token: "redacted", clientId: owner.userId, scopes: [], extra: { ...extra } };
+  return authed(req);
 }
 
-const authed = withMcpAuth(handler, verify, { required: true });
-
-export { authed as GET, authed as POST, authed as DELETE };
+export { route as GET, route as POST, route as DELETE };

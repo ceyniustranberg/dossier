@@ -1,38 +1,49 @@
-import { memo } from "react";
+"use client";
+
+import { memo, useState } from "react";
 import { safeHref } from "@/lib/cards";
 import { CARD_LABELS, fileNo, fmtDate, type Card } from "@/lib/types";
+import { ItemActions, type OnAct } from "./ItemActions";
+
+export type { OnAct } from "./ItemActions";
 
 interface Props {
   card: Card;
   example: boolean;
   createdAt: number;
   fileTitle: string;
-  /** Canvas only: reports the rendered size so the layout can place the card. */
-  measure?: (id: string, el: HTMLElement | null) => void;
-  /** Render in normal document flow (the reading view) instead of absolutely placed on the canvas. */
-  flow?: boolean;
+  /** Acts this viewer may send from the board, and where to send them. */
+  acts?: string[];
+  onAct?: OnAct;
+  /** The viewer owns the dossier: they may finish or release a step someone else claimed. */
+  owner?: boolean;
+  /** The status line, for small confirmations such as a copied link. */
+  say?: (text: string) => void;
 }
+
+/** Statuses worth a badge. `reported` is the ordinary case and stays quiet. */
+const BADGE: Record<string, string> = { verified: "verified", disputed: "disputed", inferred: "inferred", assumed: "assumed", superseded: "superseded", stale: "stale" };
 
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow }: Props) {
+function CardViewInner({ card: c, example, createdAt, fileTitle, acts, onAct, owner, say }: Props) {
   const file = { example, createdAt, title: fileTitle };
-  const style = flow ? undefined : { left: c.x, top: c.y };
-  const cls = `card ${c.t}${flow ? " flow" : ""}`;
-  const ref = (el: HTMLElement | null) => measure?.(c.id, el);
-  const anchor = flow ? `card-${c.id}` : undefined;
+  // A short highlight after an act, so the change is easy to spot.
+  const [flash, setFlash] = useState(0);
+  const cls = `card ${c.t}${flash ? " flash" : ""}`;
+  const anchor = `card-${c.id}`;
 
   if (c.t === "summary") {
     const paras = (c.body || "").split(/\n+/).filter(Boolean);
     return (
-      <article className={cls} style={style} data-id={c.id} id={anchor} ref={ref}>
+      <article className={cls} data-id={c.id} id={anchor}>
         <div className="kind">
           <span>{fileNo(file)} · opened {fmtDate(file.createdAt)}</span>
-          {file.example && <span className="stamp">Example</span>}
+          {file.example && <span className="stamp">example</span>}
         </div>
         <h2>{c.title || file.title}</h2>
         {c.angle && <div className="angle">{c.angle}</div>}
-        {paras.length ? paras.map((p, i) => <p key={i}>{p}</p>) : <p className="sub">Writing the summary…</p>}
+        {paras.length ? paras.map((p, i) => <p key={i}>{p}</p>) : c.quiet ? null : <p className="sub">Writing the summary…</p>}
         {!!c.takeaways?.length && <ul>{c.takeaways.map((t, i) => <li key={i}>{t}</li>)}</ul>}
         <div className="foot"><span className="sub">Written by AI. Check the linked sources before relying on it.</span></div>
       </article>
@@ -47,10 +58,16 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow }
     : c.t === "gallery" || c.t === "picture" ? { href: imageSearch, text: c.t === "picture" ? "Find images" : "More images" }
     : null;
 
+  const badge = c.status && BADGE[c.status];
+  const step = c.t === "next_step" ? c.step ?? { state: "open" as const } : undefined;
+  const flags = c.flags ?? [];
   return (
-    <article className={cls} style={style} data-id={c.id} id={anchor} ref={ref}>
+    <article className={`${cls}${c.status === "superseded" ? " old" : ""}${c.pinned ? " pinned" : ""}`} data-id={c.id} id={anchor}>
       <div className="kind">
-        <span>{CARD_LABELS[c.t]}</span>
+        <span>{CARD_LABELS[c.t as Exclude<Card["t"], "summary">]}{c.pinned ? " · pinned" : ""}</span>
+        {badge && <em className={`st st-${c.status}`} title={c.confirmations ? `${c.confirmations} confirmation${c.confirmations === 1 ? "" : "s"}` : undefined}>{badge}</em>}
+        {step && <em className={`st st-step-${step.state}`}>{step.state}{step.claimant ? ` · ${step.claimant}` : ""}</em>}
+        {c.t === "attempt" && c.outcome && <em className={`st st-${c.outcome}`}>{c.outcome}</em>}
         {(c.t === "lead" || c.t === "picture") && <em>unverified</em>}
         {c.t === "gallery" && <em>from sources</em>}
         {c.via === "agent" && (c.url || c.sources) && <em className="cited" title="Your agent cited these links; Dossier checked only that they are public web addresses">agent-cited</em>}
@@ -93,10 +110,32 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, measure, flow }
         </>
       )}
       {c.body && <p>{c.body}</p>}
+      {!!c.criteria?.length && <><h4>Done when</h4><ul className="plain">{c.criteria.map((x, k) => <li key={k}>{x}</li>)}</ul></>}
+      {!!c.alternatives?.length && <><h4>Also considered</h4><ul className="plain">{c.alternatives.map((x, k) => <li key={k}>{x}</li>)}</ul></>}
+      {c.decided_by && <p className="sub">Decided by {c.decided_by}</p>}
+      {c.avoid && <p className="avoid"><b>Avoid:</b> {c.avoid}</p>}
+      {c.source && <p className="sub">Source: {c.source}</p>}
+      {c.ref && <p className="sub ref">{c.ref.kind}: {c.ref.kind === "url" && safeHref(c.ref.value) ? <a href={safeHref(c.ref.value)} target="_blank" rel="noopener noreferrer">{host(c.ref.value)}</a> : <code>{c.ref.value}</code>}</p>}
+      {!!c.aliases?.length && <p className="sub">Also: {c.aliases.join(", ")}</p>}
+      {step?.reason && <p className="sub">Blocked: {step.reason}</p>}
+      {flags.map((f, k) => <p key={k} className="flag"><b>{f.kind}</b> · {f.by}{f.reason ? `: ${f.reason}` : ""}</p>)}
+      {!!c.evidence?.length && (
+        <ul className="srcs ev">{c.evidence.map((e, k) => (
+          <li key={k} title={e.quote ? `“${e.quote}”` : e.title}>
+            {e.kind === "url" && safeHref(e.value) ? <a href={safeHref(e.value)} target="_blank" rel="noopener noreferrer">{host(e.value)}</a> : <span>{e.value.slice(0, 80)}</span>}
+            {e.check && <em className={e.check.ok ? "ok" : "bad"}>{e.check.ok ? " ✓" : " ✗"}</em>}
+          </li>
+        ))}</ul>
+      )}
       {!!c.sources?.length && (
         <ul className="srcs">{c.sources.map((s) => <li key={s.url}><a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer" title={s.title}>{host(s.url)}</a></li>)}</ul>
       )}
-      {link && <div className="foot"><a href={link.href} target="_blank" rel="noopener noreferrer">{link.text}</a></div>}
+      <div className="foot">
+        {link && <a href={link.href} target="_blank" rel="noopener noreferrer">{link.text}</a>}
+        {c.author && <span className="by">by {c.author}</span>}
+        <ItemActions card={c} acts={acts ?? []} owner={!!owner} onAct={onAct} say={say}
+          flashed={() => { const n = Date.now(); setFlash(n); setTimeout(() => setFlash((f) => (f === n ? 0 : f)), 1400); }} />
+      </div>
     </article>
   );
 }
