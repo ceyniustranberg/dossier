@@ -46,7 +46,7 @@ Agents without MCP can read `/d/<id>.md` (the brief) or `/d/<id>.json` (the file
 
 ## Run it locally
 
-Node 22 or newer. No accounts needed:
+Node 20.9 or newer runs the app and the relay; `npm test` needs Node 22.18 or newer (it runs the TypeScript tests directly). No accounts needed:
 
 ```bash
 npm install
