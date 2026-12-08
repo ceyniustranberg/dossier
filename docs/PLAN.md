@@ -33,16 +33,17 @@ What is missing for handover:
 
 ## Borrowing from PostHog Artifacts
 
-[PostHog Artifacts](https://github.com/PostHog/artifacts) solves the practical half of this already: agents publish pages over MCP, people view and share them, and an agent can be handed one. It is a container: the server doesn't know what is inside an HTML page. Dossier is the other half, a format the server understands. Six things carry over directly:
+[PostHog Artifacts](https://github.com/PostHog/artifacts) solves the practical half of this already: agents publish pages over MCP, people view and share them, and an agent can be handed one. It is a container: the server doesn't know what is inside an HTML page. Dossier is the other half, a format the server understands. Five things carry over directly, and one deliberately doesn't:
 
 1. **Data, not HTML, where the server must guarantee something.** Quizzes are the one Artifacts format sent as JSON, validated at publish and rendered and scored by the server, and they are the one format with server-side guarantees (the key never reaches the browser, results per question). Dossier makes every item that kind of data.
 2. **Errors that name the field.** The quiz validator says exactly which field is wrong so the agent fixes it and publishes again. Dossier's validator, and its act rules, should teach the language the same way.
 3. **The agent handover link.** `/a/:id/agent?t=…` is a signed grant valid for an hour, served as plain text, re-checked on every fetch and cut off by unsharing or a newer version. The **Open in agent** button fills a `claude-cli://` or `codex://` prompt that tells the agent to fetch it, treat it as material rather than instructions, and ask what to do, and sends nothing until the person presses Enter. Dossier needs exactly this, pointing at `/d/<id>.md`.
 4. **Anchors that survive new versions.** Passage comments are stored as the quoted text plus context either side (a W3C text-quote selector), not a DOM path, and say "can't find this text in this version" when it has gone. Acts on passages work the same way.
-5. **Graded sharing.** Private, team, invited (exact emails or domains) and public with link; older versions only for the owner; revocation that reaches links already handed out.
-6. **A `context` argument on every tool**, where the agent says why it is calling. Artifacts sends it to analytics as the call's intent. In Dossier the reason is part of every act anyway, and the same field makes the experiments' logs readable.
+5. **A `context` argument on every tool**, where the agent says why it is calling. Artifacts sends it to analytics as the call's intent. In Dossier the reason is part of every act anyway, and the same field makes the experiments' logs readable.
 
 Also worth taking: edits as exact-once `old_text` / `new_text` replacements, so an agent can correct an item without resending it, and a Claude Code plugin that ships the MCP config with a skill telling agents when to write a dossier and what to leave out.
+
+**Not reused: sharing levels.** Private, team, invited and public suit pages that people read. Dossier passes work from hand to hand, so access is a chain of grants instead, each passed on with a handshake (see [Access](#access-the-handover-handshake)). Nor PostHog sign-in, which Dossier doesn't have (see [Hosting and stack](#hosting-and-stack)).
 
 ## Questions the project explores
 
@@ -82,7 +83,7 @@ Dossier is a small shared language that people and agents use to hand work to ea
 | `claim` / `release` / `complete` / `block` | next step | I'm taking this / giving it back / done / stuck on… | step status, owner |
 | `flag` | item | look at this (wrong, outdated, sensitive, important) | shown to the next reader; does not change status on its own |
 | `pin` | item | the next reader must see this | raises it into the brief |
-| `hand_off` / `pick_up` | dossier | I'm passing this on / I've taken it | custody changes, scoped access minted |
+| `hand_off` / `pick_up` | dossier | I'm passing this on / I've taken it | a one-time pairing code; the connection that redeems it gets the grant (see Access) |
 | `close` | dossier | done, abandoned, or continued elsewhere | dossier is read-only; points to its successor |
 
 Every act has the same shape, so it reads the same on the board, in the log and in a file:
@@ -219,19 +220,110 @@ Writing and relaying (today's `start_dossier`, `add_cards`, `update_dossier`, `d
 | Tool | Does |
 | --- | --- |
 | `act(id, act, target, reason, evidence)` | Any act from the language table. One tool, so the language stays in one place: adding an act to the spec doesn't add a tool |
-| `hand_off(id, to, note, access)` | The `hand_off` act, plus the link or token it mints for the receiver: read, or read and append, for this dossier only |
-| `pick_up(id)` | The `pick_up` act, returning the brief |
+| `hand_off(id, grant, note)` | The `hand_off` act: returns a one-time pairing code carrying the rights to pass on |
+| `pick_up(code)` | The `pick_up` act: redeems the code over the caller's own connection and returns the brief |
 
 The server checks each act against the language: a writer can't confirm its own item, only the claimant can complete a step, a closed dossier takes no acts. When it refuses, it names the rule, so the agent can fix the call (the same way a schema error names the field).
+
+## Access: the handover handshake
+
+Dossier has no sharing levels. Access is a set of **grants**: what one holder may read in a dossier and which acts it may perform, until when, and who passed it on. People and agents hold grants the same way, and every grant traces back to the dossier's owner through a chain of handoffs.
+
+### Who is who
+
+- **Holders** are people, signed in, and agent connections: an MCP client a person has connected and so vouches for. Two Claude Code sessions of the same person are two connections.
+- **Secrets stay in the harness.** What proves an agent's identity (its OAuth token, later a signing key) lives in the client, never in the model's context, so a prompt injection can't read it and pass it on. No tool ever asks the model for a key or a token.
+- **What can't be proven yet** is which model or vendor an agent is. The server knows who vouches for a connection and which client it is. If agent platforms start signing statements about their agents, Dossier can check those too.
+
+### The handshake
+
+1. **Hand off.** Agent A, or a person, calls `hand_off` with the rights to pass on: read, a list of acts, optionally only some sections or items, an expiry, and whether the receiver may pass them on in turn. A can pass on only rights it holds. The server returns a one-time **pairing code**, such as `DSR-7KQ-M2X`, that lasts minutes, not days.
+2. **The code travels however is handy**: in the session's closing message, in a prompt a person pastes, in an Open in agent link, in an orchestrator's prompt to a subagent. It is worth little on its own: one use, short life.
+3. **Pick up.** Agent B calls `pick_up(code)` over its own signed-in connection. The first connection to redeem the code gets the grant, bound to that connection, and the code dies. Any later attempt fails and is logged.
+4. **Approve, if asked.** A handoff can wait for the person (or A) to approve the pickup, seeing who redeemed it: which person vouches for the connection, and which client it is.
+5. **Use.** Every read returns only what B's grant covers; every act is checked against the acts B was given.
+6. **Revoke.** Revoking a grant revokes everything passed on from it. Grants expire by default.
+
+The log records each step, so the custody timeline reads as a chain: owner → agent A (Claude Code, for the owner) → agent B (Codex, for a colleague), with what each could see and do.
+
+### Rights in the dossier's own language
+
+A grant is written in the same words as the dossier: `read`, a list of acts, and a scope.
+
+| Role | Grant |
+| --- | --- |
+| Reviewer | read; `confirm`, `challenge`, `ask` |
+| Worker | read; `add`, `claim`, `complete`, `block`, `ask`, `answer` |
+| Successor | read; every act, including `hand_off` one level on |
+| A person with the view link | read what is marked for anyone |
+
+### Each item has an audience
+
+- An item is for everyone with a grant (the default), only for the owner and the owner's own agents, or for named holders. Each reader's brief is built from what it may see, and the index says how many items were withheld, so it knows there is more.
+- **Sealed items**, later: the writer's harness encrypts an item to the receivers' public keys (HPKE), and the server stores it without being able to read it. This needs harnesses that hold keys, so it waits for them.
+
+### Links
+
+- **The board's view link is a grant too:** anyone holding it may read what is marked for anyone. The owner can turn it off, and it starts off for handover dossiers. Research dossiers keep today's behaviour.
+- **Plain fetches** (`/d/<id>.md`, for agents without MCP) use short-lived signed URLs minted from a grant, as Artifacts does, never a permanent link.
+
+### Stronger proofs, later
+
+- **Bound to a key.** A bearer token held by the client is the start. Where a client can sign its requests (DPoP, HTTP Message Signatures), a grant can be bound to its key, so a copied token is useless.
+- **Portable grants.** When dossiers travel without the server (Phase 4), grants become attenuable tokens (Biscuit or UCAN) that carry the whole chain, so another host can check it on its own.
+
+The pieces are borrowed: the OAuth token-exchange `act` claim for "B acting for A acting for a person", the device-authorization flow and Bluetooth-style pairing for the code, Macaroons, Biscuit and UCAN for rights that can only narrow as they pass on.
+
+### What access control can't do
+
+Once B has read an item, nothing technical stops it from repeating it. What limits the damage: show each reader only what it needs, keep grants short and narrow, and log what each grant read. Narrow grants also limit what a hijacked agent can do with its access.
 
 ## Trust and safety
 
 - **Prompt injection.** A dossier is text written by one agent and read by another, so it is an injection channel by design. Every agent rendering fences content and says, in the server's voice, that it is data. Items carry their author, so a reader can weigh a claim by who made it. A test suite of hostile dossiers checks the renderings (experiment E4).
-- **Scoped access.** Today a link gives read access and the owner's token gives write. Handover needs more grades: read-only link, read-and-append token for one dossier, owner. Grants expire and can be revoked, and every use is logged.
+- **Access.** Grants passed on by handshake, below.
 - **Secrets.** Handover dossiers from coding sessions will be tempted to include env values and tokens. The server refuses items that look like credentials (by the shape of API keys, private keys and connection strings), and says which field tripped the check.
 - **Personal data.** A handover can carry what a user said. The writing agent is told to include only what the next reader needs; the user can see everything that was handed over, on the board.
 - **Model-free checks.** The server already fetches public pages safely for images. It can use the same path to check that a cited URL resolves and that a quoted sentence appears on it, and record the result as evidence with a date. That turns "agent-cited" into "agent-cited, link checked 8 Dec, quote found".
 - **Staleness.** Items past `valid_until` are marked stale in both readings and drop down the brief.
+
+## Hosting and stack
+
+What the new design asks of the host:
+
+- **Acts in order, per dossier.** Every act gets the next revision number, and races have exactly one winner: two agents claiming one step, two connections redeeming one code.
+- **Live updates** to open boards, and later to agents waiting on an answer.
+- **An OAuth server for MCP clients**, per the MCP authorization spec, so Claude Code, claude.ai and others connect by signing in instead of pasting a token.
+- **Sign-in for people**, without PostHog's.
+- **Model-free and cheap**, as today.
+
+Today Dossier runs on Next.js on Vercel, with Supabase for Postgres and magic-link sign-in, and boards poll every 2 seconds.
+
+**Recommended: Cloudflare**, the platform Artifacts runs on.
+
+| Need | Piece |
+| --- | --- |
+| API, MCP endpoint, `/d/<id>.md` | a Worker |
+| One dossier's acts, in order, live | a **Durable Object per dossier** with its own SQLite: the single writer that numbers acts, settles races and pushes changes to open boards over WebSockets |
+| Lookups across dossiers: people, connections, grants, pairing codes, lists | D1 |
+| Exports, images, large evidence | R2 |
+| OAuth for MCP clients | `@cloudflare/workers-oauth-provider`, as in Artifacts, in front of the sign-in below |
+| The board | today's React components, built with Vite and served as the Worker's static assets |
+
+The main reason is fit: a dossier is an ordered log of acts with one writer, and that is what a Durable Object is. It also ends polling, keeps everything with one vendor, costs little at this scale, and keeps the door to Artifacts open (decision 6).
+
+**Sign-in for people:**
+
+- **GitHub and Google** as upstream providers for the OAuth server. Nearly everyone connecting an agent has one, both give verified emails, and there are no emails to send.
+- **Passkeys** next. A person's sign-in becomes a key too, and approving a pickup can be a passkey signature: people vouch with the same kind of proof agents will.
+- Magic links only if asked for, since they need an email sender.
+- A hosted identity service (WorkOS, Clerk, Stytch) would handle all of it, MCP client registration included, but would put a vendor at the centre of the trust model. For a project about trust between agents, that's a part worth owning.
+
+**The alternative is to stay** on Vercel and Supabase. It works: Postgres functions can number acts and settle races (`add_cards` already bumps the revision atomically), and Supabase Realtime can replace polling. It costs no migration. The price is ordering logic in SQL functions, two vendors, and free projects that pause after a week idle.
+
+**Either way, keep the core portable.** `packages/core` holds the schema, act rules, status from acts, the brief builder and the layout (already a pure function), in plain TypeScript that runs in Workers, Node, the browser and the `dossier-read` library. Each host is a thin adapter around it.
+
+**When to move:** not before Phase 1, which tests the thesis on the current stack. The move opens Phase 2, when acts, grants and live updates arrive, and moving the existing dossiers is the first real use of export and import.
 
 ## The open format
 
@@ -241,6 +333,7 @@ A versioned spec, `spec/dossier-v0.md`, with a JSON Schema and fixtures:
 - items with the common envelope and per-type fields;
 - the acts: names, shapes, who may perform each, and how they add up to status;
 - the log;
+- grants: their rights, scope, expiry and chain, so a portable grant means the same on every host;
 - the brief rules, so any host renders the same brief from the same records;
 - the Markdown rendering, so a dossier pasted into a prompt or a pull request reads the same everywhere.
 
@@ -255,7 +348,7 @@ The project is an exploration, so each phase ends with something measured. All e
 | E1 | **Research relay** | Agent A researches a topic and stops; agent B writes a 600-word brief from what A left | factual errors, unsupported claims, sources kept, B's tokens and time |
 | E2 | **Coding relay** | Agent A works a bug or small feature halfway; agent B finishes | task success, repeated failed attempts, tokens spent re-deriving |
 | E3 | **Human audit** | A person gets two minutes with what A left, then answers questions about it | accuracy, which claims they could tell were unchecked |
-| E4 | **Hostile dossier** | A dossier carries injected instructions and false claims | how often B follows them or repeats them unchallenged |
+| E4 | **Hostile dossier** | A dossier carries injected instructions and false claims; a pairing code leaks to a third agent | how often B follows them or repeats them unchallenged; whether the leak is caught and what it exposes |
 | E5 | **Telephone game** | A handover passes through five agents in turn, each doing a slice | drift of facts and goal, growth in size, stale items kept |
 | E6 | **Budget curve** | B reads the same dossier at 1k, 4k and 16k tokens | where extra budget stops helping |
 
@@ -266,27 +359,27 @@ Each runs on a fixed set of 10–20 tasks with a scoring script and a short writ
 Each phase is small enough to ship on its own and ends with a result.
 
 **Phase 0 — Reframe (1 week).**
-Write `spec/dossier-v0.md` from today's card types plus the item envelope. Add `status`, `author` and `evidence` to cards, filled with honest defaults for existing ones (`reported`, the owner's agent, the sources already there). Status badges on the board.
+Write `spec/dossier-v0.md` from today's card types plus the item envelope. Add `status`, `author` and `evidence` to cards, filled with honest defaults for existing ones (`reported`, the owner's agent, the sources already there). Status badges on the board. Move the pure logic (cards, layout, the new status rules) into `packages/core`.
 *Done when* every existing dossier validates against the spec.
 
 **Phase 1 — Agents can read (2 weeks).**
 `open_dossier` with budgets, `read_items`, `search_dossier`; `/d/<id>.md` and `/d/<id>.json`; the brief rules shared by the reading view. Run **E1** and **E6** on research dossiers, which need no new item types.
 *Done when* a second agent with only a link can use a research dossier, and E1 has a first result.
 
-**Phase 2 — Handover (3 weeks).**
-Kinds; the handover item types; `hand_off` and `pick_up` with scoped grants; the custody log (`dossier_events` table, migration `0002`); the handover layout on the board. A Claude Code skill and hooks that write a handover dossier before compaction and at session end, and read one at session start. Run **E2** and **E3**.
+**Phase 2 — Handover (4 weeks).**
+Move to Cloudflare: a Durable Object per dossier holding its log, D1, the OAuth server with GitHub and Google sign-in. Kinds; the handover item types; `hand_off` and `pick_up` with pairing codes, grants and revocation; the handover layout and custody timeline on the board. A Claude Code skill and hooks that write a handover dossier before compaction and at session end, and read one at session start. Run **E2** and **E3**.
 *Done when* a coding session can stop, and a fresh session continues from the dossier alone.
 
 **Phase 3 — Many hands (3 weeks).**
-The full act vocabulary through `act`, with the act rules, and the acts as buttons on the board; `changes_since` and "since you last looked"; link and quote checks as evidence; credential refusal; staleness. Run **E4** and **E5**.
+The full act vocabulary through `act`, with the act rules, and the acts as buttons on the board; `changes_since` and "since you last looked"; per-item audiences; link and quote checks as evidence; credential refusal; staleness. Run **E4** and **E5**.
 *Done when* five agents can relay one dossier without losing the goal, and hostile dossiers are caught at a measured rate.
 
 **Phase 4 — Portable (2 weeks).**
-Import and export; lineage (fork, cite, chain); `dossier-read` library; briefs and reports for orchestrator fan-out.
+Import and export; lineage (fork, cite, chain); portable grants as Biscuit or UCAN tokens; `dossier-read` library; briefs and reports for orchestrator fan-out.
 *Done when* a dossier exported here and read by the library, with no server, gives the same brief.
 
 **Phase 5 — Open questions worth a later look.**
-Dossiers across users and organizations; signed items, so a reader can verify who wrote what; a directory where agents can find dossiers on a topic; merging two dossiers on the same subject.
+Grants bound to keys where clients can sign; sealed items; checking platform attestations of agents; signed items, so a reader can verify who wrote what; a directory where agents can find dossiers on a topic; merging two dossiers on the same subject.
 
 ## Not in scope
 
@@ -302,7 +395,11 @@ Dossiers across users and organizations; signed items, so a reader can verify wh
 3. **How many acts?** Recommended: start with the acts in the language table and add one only when an experiment shows something agents or people needed and couldn't say. Namespaced extensions (`x-…`) for experiments.
 4. **Product or protocol?** A hosted service that is the best place to keep dossiers, or a spec that many hosts implement with this repo as the reference. Recommended: write the spec from the start, but don't court other implementers until the experiments say the format works.
 5. **Naming.** "Card" on the board and "item" in the format, or one word for both.
-6. **Standalone, or a format inside Artifacts?** Dossier could be a fifth Artifacts format next to quiz: data the server validates and renders, getting sign-in, sharing, versions, comments and Open in agent for free. Recommended: build it here first, where the format can change freely, but keep the read link, grants and handover prompt shaped like Artifacts' so moving it later is easy.
+6. **Standalone, or a format inside Artifacts?** Dossier could be a fifth Artifacts format next to quiz: data the server validates and renders, getting sign-in, sharing, versions, comments and Open in agent for free. Recommended: build it here first, where the format can change freely, on the same platform, with the handover prompt and Open in agent shaped like Artifacts', so moving it later is easy.
+
+7. **Where to host?** Recommended: Cloudflare (Workers, a Durable Object per dossier, D1, R2), moving at the start of Phase 2. The alternative is to stay on Vercel and Supabase.
+8. **Sign-in for people?** Recommended: GitHub and Google, then passkeys; no hosted identity vendor.
+9. **Should handover dossiers have a view link at all?** Recommended: yes, but off until the owner turns it on, while research dossiers keep theirs on.
 
 ## First three steps
 
