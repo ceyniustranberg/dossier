@@ -1,0 +1,11 @@
+{
+  "name": "dossier",
+  "owner": { "name": "Dossier" },
+  "plugins": [
+    {
+      "name": "dossier",
+      "source": "./plugin",
+      "description": "Handover skills and compaction hooks for the Dossier MCP server."
+    }
+  ]
+}

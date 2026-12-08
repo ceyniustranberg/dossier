@@ -289,34 +289,31 @@ Once B has read an item, nothing technical stops it from repeating it. What limi
 
 ## Hosting and stack
 
-**Decided: stay on Supabase**, with the app on Vercel as today. No migration; the new parts are built on what already runs.
-
-What the new design asks of the host, and where each lands:
+**Decided: Vercel and Neon.** The app stays on Vercel; Postgres and sign-in move from Supabase to Neon, which also runs the OAuth server MCP clients sign in through.
 
 | Need | Where |
 | --- | --- |
-| API, MCP endpoint, board, `/d/<id>.md` | Next.js on Vercel, as today (`mcp-handler` already serves MCP) |
-| Acts in order, per dossier, with one winner in every race | Postgres. One `act()` function per act, in a transaction that locks the dossier row, checks the act rules, numbers the act with the next revision and writes it. This is the pattern `add_cards` already uses to bump `rev`. Races are settled by the database: redeeming a pairing code is an `update … where redeemed_by is null returning`, so exactly one connection gets it |
-| The log, grants, connections, pairing codes | Postgres tables in migration `0002`: `acts`, `connections`, `grants` (with `parent` for the chain), `pairing_codes`. Status is a view over `acts` |
-| Live boards | Supabase Realtime **Broadcast**, sent from the database when an act is written, on a channel named by a separate random token per dossier. The message holds only the new revision number; the board then fetches through the API, which checks grants. Nothing readable travels over Realtime, so tables stay locked behind row level security as today |
-| Sign-in for people | Supabase Auth: GitHub and Google providers, today's magic links (custom SMTP for open sign-up), passkeys once they leave beta |
-| Sign-in for MCP clients | Supabase Auth's **OAuth 2.1 server** with dynamic client registration, so Claude Code, claude.ai and others connect by signing in instead of pasting a token. The token names the user and the client, which is what a connection is. Today's `dsr_` tokens stay as a fallback for clients that can't do OAuth |
-| Exports, images | Supabase Storage if exports outgrow a database row |
+| API, MCP endpoint, board, `/d/<id>.md` | Next.js on Vercel (`mcp-handler` serves MCP) |
+| Acts in order, per dossier, with one winner in every race | Neon Postgres. Every write runs in one transaction that locks the dossier row (`select … for update`), replays the log, checks the act rules in TypeScript, numbers the act with the next revision and writes it. The rules live in one place, `src/core/rules.ts`; the lock makes them a guarantee. Redeeming a pairing code is an `update … where redeemed_at is null returning`, so exactly one holder gets it |
+| The log, grants, connections, pairing codes | Tables in `db/migrations/0001_init.sql`: `acts`, `connections`, `grants` (with `parent_id` for the chain), `pairing_codes`. Status is worked out from `acts` when a dossier is opened |
+| Live boards | Polling with `?rev=`: a bodiless 304 until something changes, fast while an agent is writing and slow once the board is quiet. Push can come later; nothing about the format depends on it |
+| Sign-in for people | Neon Auth (Better Auth): GitHub, Google and an emailed code, on Dossier's own sign-in page |
+| Sign-in for MCP clients | Neon Auth's OAuth provider, with client ID metadata documents (what the MCP spec now prefers), so Claude Code connects by signing in. The app serves the protected-resource metadata and the consent page; tokens are checked with `@neon/oauth`. The token's subject is the person and its client is the agent, which is what a connection is. Personal `dsr_` tokens stay for clients without OAuth |
+| Local development and tests | PGlite (Postgres in WebAssembly) with `DATABASE_URL=pglite:memory`, and `dev:<name>` bearers standing in for sign-in |
 
 Things to watch:
 
-- **Betas.** The OAuth 2.1 server and passkeys are both in beta. Dynamic client registration is off by default and, per an open issue, accepts only `http(s)` redirect URIs, which blocks clients that use custom URL schemes. Claude Code's local redirect is fine. The fallback tokens cover the rest until it's fixed.
-- **Client registration is moving.** The MCP spec now prefers client ID metadata documents over dynamic registration, and some auth libraries have stopped enabling dynamic registration by default. Check which of the two Supabase's OAuth server supports, and which ones Claude Code and other clients use, before building on it.
-- **Dynamic registration lets anyone register a client.** Keep user approval on for every client, and show the client's name in the consent screen and in the custody log.
-- **Free projects pause after a week idle.** Production needs the Pro plan, or at least something that touches the database daily.
-- **Ordering lives in SQL.** The act rules are checked twice: in `packages/core` (TypeScript, for clear errors and for other hosts) and in the `act()` functions (for the guarantee). Tests run the same fixtures against both.
+- **Betas.** Neon's OAuth provider is in private preview and both Neon packages are beta. The login and consent pages follow the Better Auth flow (a signed query carried from page to page); they have not been run against a live Neon branch from this repo yet.
+- **Scale to zero.** A cold Neon compute adds a moment to the first request after a quiet spell. Fine for a personal project.
+- **Anyone can register a client.** With metadata documents a client is its URL. The consent page names it, and every act it takes is logged under its own connection.
 
 **Considered and not chosen:**
 
-- **Cloudflare** (Workers, a Durable Object per dossier, D1), the stack Artifacts runs on. It fits the act log best, but sign-in for people and MCP clients would have to be built by hand.
-- **Convex.** Its mutations are TypeScript functions that run as transactions, and its queries push updates to clients on their own, which suits acts and live boards well. But MCP sign-in needs a community OAuth component that is still in beta.
+- **Supabase**, where this started. Its OAuth 2.1 server supports only dynamic client registration, not metadata documents, and the board would have needed row-level security around every new table.
+- **Cloudflare** (Workers, a Durable Object per dossier), the stack Artifacts runs on. It fits the act log best, but sign-in for people and MCP clients would have to be built by hand.
+- **Convex.** Transactions as TypeScript functions and live queries suit acts and boards, but MCP sign-in needs a community OAuth component that is still in beta.
 
-**Keep the core portable.** `packages/core` holds the schema, the act rules, status from acts, the brief builder and the layout (already a pure function), in plain TypeScript with no Supabase or Next.js in it, so the `dossier-read` library and any other host use the same code.
+**Keep the core portable.** `src/core` holds the language, the act rules, status from acts, grants, the brief builder, search, secret detection and the file format, in plain TypeScript with no database or Next.js in it, so another host or a reading library can use the same code.
 
 ## The open format
 
@@ -352,7 +349,7 @@ Each runs on a fixed set of 10–20 tasks with a scoring script and a short writ
 Each phase is small enough to ship on its own and ends with a result.
 
 **Phase 0 — Reframe (1 week).**
-Write `spec/dossier-v0.md` from today's card types plus the item envelope. Add `status`, `author` and `evidence` to cards, filled with honest defaults for existing ones (`reported`, the owner's agent, the sources already there). Status badges on the board. Move the pure logic (cards, layout, the new status rules) into `packages/core`.
+Write `spec/dossier-v0.md` from today's card types plus the item envelope. Add `status`, `author` and `evidence` to cards, filled with honest defaults for existing ones (`reported`, the owner's agent, the sources already there). Status badges on the board. Move the pure logic (cards, the new status rules) into `src/core`.
 *Done when* every existing dossier validates against the spec.
 
 **Phase 1 — Agents can read (2 weeks).**
@@ -360,7 +357,7 @@ Write `spec/dossier-v0.md` from today's card types plus the item envelope. Add `
 *Done when* a second agent with only a link can use a research dossier, and E1 has a first result.
 
 **Phase 2 — Handover (4 weeks).**
-Migration `0002` (acts, connections, grants, pairing codes) and the `act()` functions; Supabase Auth's OAuth server for MCP sign-in, GitHub and Google for people; Realtime pings instead of polling; the view-link option. Kinds; the handover item types; `hand_off` and `pick_up` with pairing codes, grants and revocation; the handover layout and custody timeline on the board. A Claude Code skill and hooks that write a handover dossier before compaction and at session end, and read one at session start. Run **E2** and **E3**.
+The act log, connections, grants and pairing codes in Postgres, with the rules checked under a row lock; Neon's OAuth provider for MCP sign-in, GitHub, Google and email codes for people; the view-link option. Kinds; the handover item types; `hand_off` and `pick_up` with pairing codes, grants and revocation; the handover layout and custody timeline on the board. A Claude Code plugin with handover and pick-up skills, and hooks that keep dossier ids through compaction and catch up after it. Run **E2** and **E3**.
 *Done when* a coding session can stop, and a fresh session continues from the dossier alone.
 
 **Phase 3 — Many hands (3 weeks).**
@@ -390,12 +387,26 @@ Grants bound to keys where clients can sign; sealed items; checking platform att
 5. **Naming.** "Card" on the board and "item" in the format, or one word for both.
 6. **Standalone, or a format inside Artifacts?** Dossier could be a fifth Artifacts format next to quiz: data the server validates and renders, getting sign-in, sharing, versions, comments and Open in agent for free. Recommended: build it here first, where the format can change freely, with the handover prompt and Open in agent shaped like Artifacts', so moving it later is easy.
 
-7. **Where to host?** *Decided:* Supabase, with the app on Vercel.
-8. **Sign-in for people?** Recommended: GitHub and Google through Supabase Auth, keeping magic links, and passkeys once they leave beta.
+7. **Where to host?** *Decided:* Neon (Postgres and Neon Auth), with the app on Vercel.
+8. **Sign-in for people?** *Decided:* GitHub, Google and an emailed code through Neon Auth. Passkeys later.
 9. **A view link for people?** *Decided:* yes, an option on every dossier. Recommended default: on for research dossiers, off for handover dossiers until turned on.
 
-## First three steps
+## Where it stands
 
-1. Write `spec/dossier-v0.md`: the item envelope, the research types as they are today, and the act vocabulary with its rules.
-2. Add `status`, `author` and `evidence` to `CardIn` in `src/lib/mcp.ts` and `Card` in `src/lib/types.ts`, and show status on the board.
-3. Build `open_dossier` and `/d/<id>.md` with the brief rules, then set up E1 on ten research topics.
+Built, on branch `claude/magical-maxwell-2ocgc3`:
+
+- **The language** (`src/core`, `spec/dossier-v0.md`, `spec/dossier-v0.schema.json`): kinds, research and handover item types, the envelope, every act with its rules, status from acts, grants that only narrow, audiences, the token-budgeted brief with its data fence, search, credential refusal, and the open file format.
+- **Storage** (`src/lib/store`, `db/migrations`): Postgres on Neon, PGlite locally; acts under a row lock; pairing codes with one winner; grant chains with approval and cascading revoke; view links; import.
+- **Sign-in**: Neon Auth for people, Neon's OAuth provider for MCP clients, personal tokens, and dev identities.
+- **MCP tools**: start, add, update, open (brief), read, search, changes since, act, check (link and quote), hand off, pick up, grants, approve, revoke, view link, list (with what was handed to you), delete, dig deeper, images, export, import.
+- **The board**: statuses, handover layout, acts from the board, the log and the holders, the view link, picking up a code; `/d/<id>.md` and `/d/<id>.json` for agents without MCP.
+- **The Claude Code plugin** (`plugin/`): `/dossier:handover`, `/dossier:pick-up`, and compaction hooks.
+- **Checks**: unit and storage tests on PGlite (`npm test`), and a three-agent relay over MCP (`npm run relay`).
+
+Not built yet: the experiments E1–E6 (they need model API keys and a harness), portable grants (Biscuit or UCAN), sealed items, passkeys, push instead of polling, a standalone reading library, and lineage beyond `from` on import. Hooks can't make an agent write a handover when a session ends (SessionEnd hooks only run side effects), so that stays a skill the user or agent invokes.
+
+## Next steps
+
+1. Create the Neon project, enable Neon Auth and its OAuth provider, register `/api/mcp` as a resource, point the login and consent pages at `/login` and `/oauth/consent`, and deploy.
+2. Connect Claude Code over OAuth and run a real coding handover between two sessions with the plugin.
+3. Set up E1 (brief versus raw notes) on ten research topics.
