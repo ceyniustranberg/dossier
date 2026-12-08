@@ -196,15 +196,15 @@ export function renderBrief(input: BriefInput, opts: { budget?: number; full?: b
     if (block.length) lines.push(label, ...block);
   }
 
-  const rest = visible.filter((i) => !placed.has(i.id));
-  if (rest.length) {
+  const superseded = visible.filter((i) => st.state.get(i.id)!.status === "superseded").length;
+  const rest = visible.filter((i) => !placed.has(i.id) && st.state.get(i.id)!.status !== "superseded");
+  if (rest.length || superseded) {
     const counts = new Map<string, number>();
     for (const i of rest) counts.set(i.t, (counts.get(i.t) ?? 0) + 1);
-    lines.push(`INDEX     ${rest.length} more: ${[...counts].map(([t, n]) => `${n} ${t}`).join(", ")}`);
+    lines.push(`INDEX     ${rest.length} more${rest.length ? ": " : ""}${[...counts].map(([t, n]) => `${n} ${t}`).join(", ")}${superseded ? ` (and ${superseded} superseded, left out)` : ""}`);
     let shown = 0;
     for (const i of rest) {
-      const s = st.state.get(i.id)!;
-      const line = `  ${i.id}  ${i.t}  ${oneLine(i.title || i.body, 80)}${s.status === "superseded" ? "  [superseded]" : ""}`;
+      const line = `  ${i.id}  ${i.t}  ${oneLine(i.title || i.body, 80)}`;
       if (used + tokens(line) > budget) break;
       lines.push(line); used += tokens(line); shown++;
     }
