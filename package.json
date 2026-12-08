@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test 'src/**/*.test.mts'",
-    "spec:schema": "node scripts/spec-schema.mts"
+    "spec:schema": "node scripts/spec-schema.mts",
+    "relay": "node scripts/relay.mts"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^5.3.0",

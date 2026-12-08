@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   // A stray package-lock.json in the home directory makes Turbopack infer the workspace
   // root as ~/, which drags unrelated files into module resolution. Pin it to this project.
   turbopack: { root: path.join(__dirname) },
+  // PGlite (local development and tests only) ships its own wasm and must not be bundled.
+  serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
