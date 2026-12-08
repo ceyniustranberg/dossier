@@ -1,9 +1,11 @@
-import { memo } from "react";
+"use client";
+
+import { memo, useState } from "react";
 import { safeHref } from "@/lib/cards";
 import { CARD_LABELS, fileNo, fmtDate, type Card } from "@/lib/types";
+import { ItemActions, type OnAct } from "./ItemActions";
 
-/** An act the board can send for a card; the parent asks for a reason where one is needed. */
-export type OnAct = (act: string, card: Card) => void;
+export type { OnAct } from "./ItemActions";
 
 interface Props {
   card: Card;
@@ -13,32 +15,22 @@ interface Props {
   /** Acts this viewer may send from the board, and where to send them. */
   acts?: string[];
   onAct?: OnAct;
+  /** The viewer owns the dossier: they may finish or release a step someone else claimed. */
+  owner?: boolean;
+  /** The status line, for small confirmations such as a copied link. */
+  say?: (text: string) => void;
 }
 
 /** Statuses worth a badge. `reported` is the ordinary case and stays quiet. */
 const BADGE: Record<string, string> = { verified: "verified", disputed: "disputed", inferred: "inferred", assumed: "assumed", superseded: "superseded", stale: "stale" };
 
-function ActMenu({ card: c, acts, onAct }: { card: Card; acts: string[]; onAct: OnAct }) {
-  const step = c.t === "next_step" ? c.step?.state ?? "open" : null;
-  const offer = [
-    ...(c.t !== "gallery" && c.status !== "superseded" ? ["confirm", "challenge", "flag"] : []),
-    c.pinned ? "unpin" : "pin",
-    ...(step === "open" ? ["claim"] : step === "claimed" ? ["complete", "block", "release"] : []),
-  ].filter((a) => acts.includes(a));
-  if (!offer.length) return null;
-  return (
-    <details className="actmenu">
-      <summary>Act</summary>
-      <div>{offer.map((a) => <button key={a} type="button" onClick={() => onAct(a, c)}>{a}</button>)}</div>
-    </details>
-  );
-}
-
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-function CardViewInner({ card: c, example, createdAt, fileTitle, acts, onAct }: Props) {
+function CardViewInner({ card: c, example, createdAt, fileTitle, acts, onAct, owner, say }: Props) {
   const file = { example, createdAt, title: fileTitle };
-  const cls = `card ${c.t}`;
+  // A short highlight after an act, so the change is easy to spot.
+  const [flash, setFlash] = useState(0);
+  const cls = `card ${c.t}${flash ? " flash" : ""}`;
   const anchor = `card-${c.id}`;
 
   if (c.t === "summary") {
@@ -138,13 +130,12 @@ function CardViewInner({ card: c, example, createdAt, fileTitle, acts, onAct }: 
       {!!c.sources?.length && (
         <ul className="srcs">{c.sources.map((s) => <li key={s.url}><a href={safeHref(s.url)} target="_blank" rel="noopener noreferrer" title={s.title}>{host(s.url)}</a></li>)}</ul>
       )}
-      {(link || c.author || (acts?.length && onAct)) && (
-        <div className="foot">
-          {link && <a href={link.href} target="_blank" rel="noopener noreferrer">{link.text}</a>}
-          {c.author && <span className="by">by {c.author}</span>}
-          {acts?.length && onAct ? <ActMenu card={c} acts={acts} onAct={onAct} /> : null}
-        </div>
-      )}
+      <div className="foot">
+        {link && <a href={link.href} target="_blank" rel="noopener noreferrer">{link.text}</a>}
+        {c.author && <span className="by">by {c.author}</span>}
+        <ItemActions card={c} acts={acts ?? []} owner={!!owner} onAct={onAct} say={say}
+          flashed={() => { const n = Date.now(); setFlash(n); setTimeout(() => setFlash((f) => (f === n ? 0 : f)), 1400); }} />
+      </div>
     </article>
   );
 }

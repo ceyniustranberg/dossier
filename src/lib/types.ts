@@ -58,7 +58,8 @@ export interface Card {
   pinned?: boolean;
   confirmations?: number;
   challenges?: number;
-  step?: { state: StepState; claimant?: string; reason?: string };
+  /** `mine`: the person looking at the board holds the claim. */
+  step?: { state: StepState; claimant?: string; reason?: string; mine?: boolean };
   supersededBy?: string;
   answeredBy?: string;
   priority?: number;

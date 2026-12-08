@@ -1,6 +1,7 @@
 import "server-only";
 import { describeRights } from "@/core/grants";
 import { ACTS } from "@/core/language";
+import { sameHolder } from "@/core/rules";
 import type { Act, Holder } from "@/core/types";
 import { holderOf, verifySession } from "./auth";
 import { RepoError, access, getDb, hasLink, linkHolder, listGrants, meta, open, type Opened } from "./repo";
@@ -53,7 +54,7 @@ export async function boardFor(o: Opened, via: Me["via"], signedIn: boolean): Pr
       ...i, x: i.x ?? 0, y: i.y ?? 0, author: i.author ? label(i.author) : undefined,
       status: s?.status, pinned: s?.pinned || undefined, confirmations: s?.confirmations || undefined, challenges: s?.challenges || undefined,
       flags: s?.flags.length ? s.flags.map((f) => ({ kind: f.kind, by: label(f.by), reason: f.reason })) : undefined,
-      step: s?.step ? { state: s.step.state, claimant: s.step.claimant ? label(s.step.claimant) : undefined, reason: s.step.reason } : undefined,
+      step: s?.step ? { state: s.step.state, claimant: s.step.claimant ? label(s.step.claimant) : undefined, reason: s.step.reason, mine: (via !== "link" && sameHolder(s.step.claimant, viewer.holder)) || undefined } : undefined,
       supersededBy: s?.supersededBy, answeredBy: s?.answeredBy,
     })) as Card);
   }

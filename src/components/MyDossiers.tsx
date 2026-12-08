@@ -8,13 +8,11 @@ export function MyDossiers({ files, empty }: { files: DossierListing[]; empty: s
   return (
     <div className="liblist">
       {files.map((d) => (
-        <div className="file" key={d.id}>
-          <div className="t">
-            <b>{d.title}</b>
-            <small>{d.kind} · {fmtDate(d.updatedAt)} · {d.items} item{d.items === 1 ? "" : "s"}{d.closed ? " · closed" : ""}{d.owner ? ` · from ${d.owner}` : ""}</small>
-          </div>
-          <Link href={`/d/${d.id}`}>Open</Link>
-        </div>
+        <Link className="file" key={d.id} href={`/d/${d.id}`}>
+          <b>{d.title}</b>
+          <small>{d.kind} · {d.items} item{d.items === 1 ? "" : "s"}{d.closed ? " · closed" : ""}{d.owner ? ` · from ${d.owner}` : ""}</small>
+          <time>{fmtDate(d.updatedAt)}</time>
+        </Link>
       ))}
     </div>
   );

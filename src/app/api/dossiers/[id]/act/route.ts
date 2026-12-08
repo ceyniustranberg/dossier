@@ -6,11 +6,13 @@ import { getDb, perform } from "@/lib/repo";
 
 /** The acts a person can perform from the board. Adding items and handing off go through an agent or the panels. */
 const Body = z.object({
-  act: z.enum(["confirm", "challenge", "flag", "pin", "unpin", "claim", "release", "complete", "block", "close"]),
+  act: z.enum(["confirm", "challenge", "ask", "flag", "pin", "unpin", "claim", "release", "complete", "block", "close"]),
   target: z.string().max(24).optional(),
   reason: z.string().max(1000).optional(),
   kind: z.enum(FLAG_KINDS).optional(),
   outcome: z.string().max(200).optional(),
+  /** For `ask`: the question, filed as a new item about the target. */
+  question: z.string().max(1000).optional(),
 });
 
 export async function POST(req: Request, ctx: RouteContext<"/api/dossiers/[id]/act">) {
@@ -24,8 +26,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/dossiers/[id]/a
   try {
     // A person's word is their evidence: confirming from the board records it as a note.
     const evidence = b.act === "confirm" ? [{ kind: "note" as const, value: b.reason || "checked by hand on the board" }] : undefined;
-    const payload = { ...(b.kind ? { kind: b.kind } : {}), ...(b.outcome ? { outcome: b.outcome } : {}) };
-    const r = await perform(await getDb(), id, holderOf(user), { act: b.act, target: b.target, reason: b.reason, evidence, payload });
+    // A question's title holds 200 characters; a longer one keeps its full text as the body.
+    const q = b.question?.trim();
+    const reason = q && q.length > 200 ? q : b.reason;
+    const payload = { ...(b.kind ? { kind: b.kind } : {}), ...(b.outcome ? { outcome: b.outcome } : {}), ...(q ? { question: q.length > 200 ? `${q.slice(0, 199)}…` : q } : {}) };
+    const r = await perform(await getDb(), id, holderOf(user), { act: b.act, target: b.target, reason, evidence, payload });
     return Response.json({ rev: r.rev });
   } catch (e) {
     return repoFail(e);

@@ -50,7 +50,7 @@ export function Consent({ clientId, scope, who }: { clientId: string; scope: str
       <ul className="login-sub">{CAN.map((c) => <li key={c}>{c}</li>)}</ul>
       <p className="login-note">It acts under its own name, so everything it writes says which agent wrote it. You can disconnect it from your dossiers page.{scope ? ` Scopes asked: ${scope}.` : ""}</p>
       <div className="login-form">
-        <button type="button" disabled={busy} onClick={() => answer(true)}>Connect</button>
+        <button type="button" disabled={busy} onClick={() => answer(true)} className="primary">Connect</button>
         <button type="button" disabled={busy} onClick={() => answer(false)} className="secondary">Deny</button>
       </div>
       {error && <p className="login-error" role="alert">{error}</p>}
