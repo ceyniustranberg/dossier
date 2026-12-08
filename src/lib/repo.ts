@@ -142,14 +142,6 @@ export async function addCards(id: string, rows: { id: string; content: CardCont
   return Number(data);
 }
 
-/** The owner's board moved a card, or chose where a branch starts. */
-export async function setCardPos(id: string, cid: string, pos: { x: number; y: number; moved: true } | { ax: number; ay: number }): Promise<number> {
-  const { data, error } = await db().from("cards").update(pos).eq("dossier_id", id).eq("id", cid).select("id");
-  fail(error);
-  if (!data?.length) throw new RepoError(404, "No such card.");
-  return bump(id);
-}
-
 // ---- tokens ----------------------------------------------------------------------------
 
 export interface TokenOwner { tokenId: string; userId: string; email: string; lastUsedAt: number | null }

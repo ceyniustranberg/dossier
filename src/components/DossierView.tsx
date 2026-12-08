@@ -4,48 +4,44 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { fileNo, type Card, type Dossier } from "@/lib/types";
 import { Board } from "./Board";
+import { ReadingView } from "./ReadingView";
+
+export type ViewMode = "read" | "map";
 
 interface Props {
   initial: Dossier;
   rev: number;
   updatedAt: number;
-  /** The signed-in viewer owns this dossier: drags are saved. Anyone else can rearrange their own view. */
-  isOwner: boolean;
   /** The built-in example: read-only, never polled. */
   example?: boolean;
+  /** Which view to open in: the reading page (default) or the canvas map. Kept in `?view=`. */
+  view?: ViewMode;
 }
-
-type Pos = { x: number; y: number };
 
 /** Poll fast while the agent is likely still writing, slowly once the board has gone quiet. */
 const pollDelay = (updatedAt: number) => (Date.now() - updatedAt < 10 * 60_000 ? 2_000 : 15_000);
 
 /**
  * Bring a dossier fetched from the server into the board. The server is the source of truth for
- * content; positions are not: the layout recomputes every card nobody has dragged, so keeping the
- * local spot avoids a needless relayout, and a card this tab is dragging or still saving keeps
- * its local position until the save lands.
+ * content; the layout computes positions in the browser, so keeping each card's local spot avoids
+ * a needless relayout. (Cards saved with `moved` by older builds keep their stored position.)
  */
-function merge(local: Dossier, server: Dossier, dirty: Map<string, Pos>): Dossier {
+function merge(local: Dossier, server: Dossier): Dossier {
   const mine = new Map(local.cards.map((c) => [c.id, c]));
   const cards = server.cards.map((s): Card => {
-    const l = mine.get(s.id), d = dirty.get(s.id);
-    if (d) return { ...s, x: d.x, y: d.y, moved: true };
-    if (l && !s.moved) return { ...s, x: l.x, y: l.y };
-    return s;
+    const l = mine.get(s.id);
+    return l && !s.moved ? { ...s, x: l.x, y: l.y } : s;
   });
   return { ...server, tabs: local.tabs, cards };
 }
 
-export function DossierView({ initial, rev: rev0, updatedAt: upd0, isOwner, example }: Props) {
+export function DossierView({ initial, rev: rev0, updatedAt: upd0, example, view: view0 = "read" }: Props) {
   const [dossier, setDossier] = useState<Dossier>(initial);
   const [note, setNote] = useState<{ text: string; err?: boolean } | null>(null);
   const [live, setLive] = useState(!example && pollDelay(upd0) === 2_000);
   const [copied, setCopied] = useState(false);
 
-  const current = useRef(dossier), rev = useRef(rev0), updatedAt = useRef(upd0);
-  const dirty = useRef(new Map<string, Pos>()), saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { current.current = dossier; });
+  const rev = useRef(rev0), updatedAt = useRef(upd0);
 
   const say = useCallback((text: string, err?: boolean) => setNote({ text, err }), []);
 
@@ -60,7 +56,7 @@ export function DossierView({ initial, rev: rev0, updatedAt: upd0, isOwner, exam
           if (res.status === 200) {
             const j = (await res.json()) as { dossier: Dossier; rev: number; updatedAt: number };
             rev.current = j.rev; updatedAt.current = j.updatedAt;
-            setDossier((d) => merge(d, j.dossier, dirty.current));
+            setDossier((d) => merge(d, j.dossier));
           } else if (res.status === 404) { say("This dossier was deleted.", true); stopped = true; }
         } catch { /* offline for a moment: try again next tick */ }
         setLive(pollDelay(updatedAt.current) === 2_000);
@@ -71,34 +67,13 @@ export function DossierView({ initial, rev: rev0, updatedAt: upd0, isOwner, exam
     return () => { stopped = true; clearTimeout(timer); };
   }, [example, initial.id, say]);
 
-  // ---- saving drags -------------------------------------------------------------------
-  const flush = useCallback(async () => {
-    const batch = [...dirty.current];
-    await Promise.all(batch.map(async ([cid, p]) => {
-      try {
-        const res = await fetch(`/api/dossiers/${initial.id}/cards/${cid}`, {
-          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p),
-        });
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "save failed");
-      } catch (e) { say(`Couldn’t save that move: ${(e as Error).message}`, true); }
-      // Only forget it if it hasn't been dragged again while the save was in flight.
-      const now = dirty.current.get(cid);
-      if (now && now.x === p.x && now.y === p.y) dirty.current.delete(cid);
-    }));
-  }, [initial.id, say]);
-
-  const onBoardChange = useCallback((next: Dossier, byUser: boolean) => {
-    if (byUser && isOwner && !example) {
-      const prev = new Map(current.current.cards.map((c) => [c.id, c]));
-      for (const c of next.cards) {
-        const p = prev.get(c.id);
-        if (c.moved && (!p || p.x !== c.x || p.y !== c.y)) dirty.current.set(c.id, { x: c.x, y: c.y });
-      }
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => void flush(), 400);
-    }
-    setDossier(next);
-  }, [isOwner, example, flush]);
+  const [view, setView] = useState<ViewMode>(view0);
+  const switchView = (v: ViewMode) => {
+    setView(v);
+    const u = new URL(window.location.href);
+    if (v === "map") u.searchParams.set("view", "map"); else u.searchParams.delete("view");
+    window.history.replaceState(null, "", u);
+  };
 
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
@@ -111,11 +86,15 @@ export function DossierView({ initial, rev: rev0, updatedAt: upd0, isOwner, exam
       <div className="bar">
         <Link className="mark" href="/"><i />Dossier</Link>
         <div className="fileline"><b>{fileNo(dossier)}</b> · {dossier.title}{example ? " · example" : ""}</div>
+        <div className="seg" role="group" aria-label="View">
+          <button type="button" aria-pressed={view === "read"} onClick={() => switchView("read")}>Read</button>
+          <button type="button" aria-pressed={view === "map"} onClick={() => switchView("map")}>Map</button>
+        </div>
         {live && <span className="live" title="This board updates as your agent writes to it">live</span>}
         {!example && <button className="btn" type="button" onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>}
       </div>
       <main>
-        <Board dossier={dossier} bottomPad={0} onChange={onBoardChange} />
+        {view === "map" ? <Board dossier={dossier} bottomPad={0} onChange={setDossier} /> : <ReadingView dossier={dossier} />}
         {empty && <div className="waiting"><span className="pulse" />Waiting for your agent to file the first cards…</div>}
         {note && (
           <div className={`toast${note.err ? " err" : ""}`} role="status">

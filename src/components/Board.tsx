@@ -14,10 +14,12 @@ interface Props {
   dossier: Dossier;
   /** Pixels at the bottom of the viewport covered by the chat panel (narrow screens). */
   bottomPad: number;
-  onChange: (next: Dossier, byUser: boolean) => void;
+  /** The layout placed cards; the board is read-only, so this never carries a user change. */
+  onChange: (next: Dossier) => void;
 }
 
 type View = { x: number; y: number; s: number };
+/** A one-finger pan. `id` is the card under the pointer, so a tap without moving can zoom into it. */
 type Drag = { id: string | null; sx: number; sy: number; ox: number; oy: number; moved: boolean };
 const clampS = (s: number) => Math.max(0.1, Math.min(2.2, s));
 
@@ -26,9 +28,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ dossier, bo
   const nodes = useRef(new Map<string, HTMLElement>());
   const [sizes, setSizes] = useState<Sizes>({});
   const [view, setView] = useState<View>({ x: 0, y: 0, s: 1 });
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [zOrder, setZOrder] = useState<Record<string, number>>({});
-  const touched = useRef(false), zTop = useRef(10);
+  const touched = useRef(false);
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<Drag | null>(null);
   const pinch = useRef<{ d: number; s: number; wx: number; wy: number } | null>(null);
@@ -63,7 +63,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ dossier, bo
     if (Object.keys(sizes).length !== Object.keys(measured).length) same = false;
     if (!same) { setSizes(measured); return; }
     const next = relayout(dossier, sizes);
-    if (next !== dossier) onChange(next, false);
+    if (next !== dossier) onChange(next);
     else if (!touched.current) fitTo(dossier, sizes);
   }, [dossier, sizes, onChange, fitTo]);
 
@@ -104,13 +104,13 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ dossier, bo
     touched.current = true;
     const v = live.current.view;
     if (ptrs.current.size === 2) {
-      drag.current = null; setDragId(null);
+      drag.current = null;
       const [a, b] = [...ptrs.current.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: v.s, wx: (mx - v.x) / v.s, wy: (my - v.y) / v.s };
     } else if (ptrs.current.size === 1) {
       const id = target.closest<HTMLElement>("[data-id]")?.dataset.id ?? null;
       const c = id ? live.current.dossier.cards.find((k) => k.id === id) : null;
-      drag.current = { id: c ? c.id : null, sx: p.x, sy: p.y, ox: c ? c.x : v.x, oy: c ? c.y : v.y, moved: false };
+      drag.current = { id: c ? c.id : null, sx: p.x, sy: p.y, ox: v.x, oy: v.y, moved: false };
     }
   };
 
@@ -128,14 +128,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ dossier, bo
     if (!g) return;
     const dx = p.x - g.sx, dy = p.y - g.sy;
     if (!g.moved && Math.hypot(dx, dy) < 6) return;
-    if (!g.moved) {
-      g.moved = true;
-      if (g.id) { const id = g.id; setDragId(id); setZOrder((z) => ({ ...z, [id]: ++zTop.current })); }
-    }
-    if (g.id) {
-      const s = live.current.view.s, nx = Math.round(g.ox + dx / s), ny = Math.round(g.oy + dy / s), d = live.current.dossier;
-      onChange({ ...d, cards: d.cards.map((c) => (c.id === g.id ? { ...c, x: nx, y: ny, moved: true } : c)) }, true);
-    } else setView((v) => ({ ...v, x: g.ox + dx, y: g.oy + dy }));
+    g.moved = true;
+    setView((v) => ({ ...v, x: g.ox + dx, y: g.oy + dy }));
   };
 
   const onPointerEnd = (e: React.PointerEvent) => {
@@ -143,7 +137,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ dossier, bo
     if (ptrs.current.size < 2) pinch.current = null;
     const g = drag.current;
     if (!g || ptrs.current.size) return;
-    drag.current = null; setDragId(null);
+    drag.current = null;
     // A tap on a card while zoomed far out zooms in to read it.
     if (g.id && !g.moved && live.current.view.s < 0.55) {
       const c = live.current.dossier.cards.find((k) => k.id === g.id), el = vp.current;
@@ -201,7 +195,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ dossier, bo
             </div>
           ))}
           {dossier.cards.map((c) => (
-            <CardView key={c.id} card={c} example={!!dossier.example} createdAt={dossier.createdAt} fileTitle={dossier.title} dragging={dragId === c.id} z={zOrder[c.id]} measure={measure} />
+            <CardView key={c.id} card={c} example={!!dossier.example} createdAt={dossier.createdAt} fileTitle={dossier.title} measure={measure} />
           ))}
         </div>
       </div>

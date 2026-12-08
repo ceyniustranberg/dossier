@@ -5,13 +5,13 @@ import { sanitizeAgentCard, type CardContent } from "./cards";
 import { imagesFrom } from "./images";
 import { publicUrl } from "./og";
 import { LIMITS as RATES, check } from "./ratelimit";
-import { LIMITS, RepoError, addCards, cardCount, cardIds, createDossier, listDossiers, loadDossier, meta, updateDossier } from "./repo";
+import { LIMITS, RepoError, addCards, cardCount, cardIds, createDossier, deleteDossier, listDossiers, loadDossier, meta, updateDossier } from "./repo";
 import { newId } from "./token";
 
 /** What `verifyToken` in the route attaches to each request. */
 export interface Caller { userId: string; email: string; origin: string }
 
-export const INSTRUCTIONS = `Dossier turns research into a live board of cards at a link the user can open, pan, rearrange and share. You do the research with your own tools (web search, fetching pages); Dossier stores and lays out what you write.
+export const INSTRUCTIONS = `Dossier turns research into a live board of cards at a link the user can open, pan, zoom and share. The board is read-only: every change to a dossier comes through these tools. You do the research with your own tools (web search, fetching pages); Dossier stores and lays out what you write.
 
 Workflow:
 1. If the topic is broad or ambiguous (a country, a big company, a one-word field), ask the user ONE short question about the angle they want before starting, and offer 3-5 options.
@@ -185,6 +185,19 @@ export function registerTools(server: McpServer) {
     const list = await listDossiers(who.userId);
     if (!list.length) return ok("No dossiers yet. Start one with start_dossier.");
     return ok(list.map((d) => `${d.title} · ${d.cards} cards · ${new Date(d.createdAt).toISOString().slice(0, 10)} · id ${d.id} · ${link(who, d.id)}`).join("\n"));
+  }));
+
+  server.registerTool("delete_dossier", {
+    title: "Delete a dossier",
+    description: "Permanently delete one of the user's dossiers and all its cards; its link stops working for everyone. Only call this when the user asked to delete that dossier, and confirm the title with them first.",
+    inputSchema: z.object({ dossier_id: z.string().max(40) }),
+    annotations: { destructiveHint: true, idempotentHint: true },
+  }, run(async ({ dossier_id }, ctx) => {
+    const who = caller(ctx);
+    await owned(dossier_id, who);
+    const title = (await loadDossier(dossier_id))?.dossier.title ?? dossier_id;
+    await deleteDossier(dossier_id);
+    return ok(`Deleted "${title}" (${dossier_id}). Its link no longer works.`);
   }));
 
   server.registerTool("dig_deeper", {

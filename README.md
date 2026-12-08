@@ -2,7 +2,7 @@
 
 Ask your agent for a dossier, get a live research board.
 
-Dossier is an MCP server with a board attached. You connect it to Claude Code, Cursor or any agent that speaks MCP, then ask for research the way you normally would ("make me a dossier on deep-sea mining"). If the topic is broad, the agent asks which angle you want. It starts a dossier, gives you a link, and files what it finds as cards while it researches: findings, figures, timelines, players, articles, debates, open questions and charts, grouped into clusters under folder tabs. The board updates live. You can drag cards around and share the link. To go further, ask your agent to dig deeper into a card or to add images of it, and the new cards branch off that card.
+Dossier is an MCP server with a board attached. You connect it to Claude Code, Cursor or any agent that speaks MCP, then ask for research the way you normally would ("make me a dossier on deep-sea mining"). If the topic is broad, the agent asks which angle you want. It starts a dossier, gives you a link, and files what it finds as cards while it researches: findings, figures, timelines, players, articles, debates, open questions and charts, grouped into clusters under folder tabs. The board updates live and is read-only: you pan, zoom and share the link, and every change goes through the agent. To go further, ask your agent to dig deeper into a card or to add images of it, and the new cards branch off that card.
 
 The server never calls a model. All research runs on your agent, so Dossier itself costs nothing per request beyond hosting.
 
@@ -29,6 +29,7 @@ Other agents take the same URL and header as JSON (the site shows that too). A t
 | `get_dossier` | Lists a dossier's cards, to avoid repeats or pick one to dig into |
 | `dig_deeper` | Returns one card in full plus what's already on the board; the agent researches and files branches with `add_cards` |
 | `list_dossiers` | The user's dossiers with links |
+| `delete_dossier` | Deletes one of the user's dossiers; the agent confirms with the user first |
 | `add_images` | The agent passes up to 10 page URLs it found; the server takes each page's preview image and places them next to a card |
 
 The server's MCP `instructions` give the agent the workflow and the card shapes.
@@ -60,15 +61,15 @@ The Supabase keys are under **Project Settings → API Keys**: the publishable k
 your agent ──MCP + Bearer token──▶ /api/mcp ─────────┐
                                                      ▼
 browser /d/<id> ──poll ?rev=──▶ /api/dossiers/<id> ◀── Supabase: dossiers, cards, api_tokens
-owner's board ──drag──▶ /api/dossiers/<id>/cards/<cid>
 ```
 
-- **Storage.** Dossiers and cards live in Supabase (`src/lib/repo.ts`). Row level security is on with no policies, so only the server, holding `SUPABASE_SECRET_KEY`, can read or write them. Each card row keeps the agent's content and the owner's positions in separate columns, so an agent write and a drag can never overwrite each other.
-- **Live boards.** Every write bumps the dossier's `rev` in the same statement. A board polls `GET /api/dossiers/<id>?rev=N` every 2 seconds while the dossier changed in the last 10 minutes, then every 15. It gets a bodiless 304 until something changes. A card being dragged keeps its local position until its save lands.
-- **Access.** A dossier's 22-character random id is its access control: anyone with the link can view the board. Boards are `noindex` and sent with `Referrer-Policy: no-referrer`, so the link doesn't leak to the sites cards point at. Only the owner can move, dig, add images or delete. Everyone else gets the board read-only.
+- **Storage.** Dossiers and cards live in Supabase (`src/lib/repo.ts`). Row level security is on with no policies, so only the server, holding `SUPABASE_SECRET_KEY`, can read or write them. Card positions are computed in the browser by the layout; the `x`/`y`/`moved` columns only matter for cards dragged before the board became read-only.
+- **Live boards.** Every write bumps the dossier's `rev` in the same statement. A board polls `GET /api/dossiers/<id>?rev=N` every 2 seconds while the dossier changed in the last 10 minutes, then every 15. It gets a bodiless 304 until something changes.
+- **Access.** A dossier's 22-character random id is its access control: anyone with the link can view the board. Boards are `noindex` and sent with `Referrer-Policy: no-referrer`, so the link doesn't leak to the sites cards point at. The board is read-only for everyone, owner included: the only write path is the MCP endpoint, where a token can change only its own user's dossiers.
 - **Tokens.** `dsr_` plus 32 random bytes, stored only as a sha256 (`src/lib/token.ts`). Every MCP request re-checks the token's email against the allowlist, so removing an address cuts its agent off at once.
 - **Links.** Cards from the agent keep a URL only if it's an ordinary public http(s) address (`sanitizeAgentCard` in `src/lib/cards.ts`). The server never saw the agent's searches, so those links are labelled "agent-cited". An article card without a usable URL becomes a "coverage lead". Every href is re-checked when rendered.
 - **Images.** `add_images` fetches the start of each page the agent passed and takes its Open Graph or Twitter preview image (`src/lib/og.ts`), skipping logos and placeholders. So every image comes from a real page and links back to it. Page fetches go only to public hostnames, with each redirect re-checked.
+- **Views.** A board opens as a reading page (`src/components/ReadingView.tsx`): the summary, then one section per cluster in a masonry grid, with "dig deeper" branches folded under their parent card. **Map** (`?view=map`) shows the same cards on the pan-and-zoom canvas.
 - **Layout.** `src/lib/layout.ts` is a pure function: measured card sizes in, positions out. The summary sits on the left and clusters run to its right. Branches the agent adds (it knows nothing of the canvas) get a lane each to the right of the clusters. Auto-placed cards never land on another card.
 - **Prompts.** The agent's playbook is `INSTRUCTIONS` in `src/lib/mcp.ts`, plus each tool's description.
 
