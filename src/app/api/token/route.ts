@@ -1,27 +1,25 @@
-import { repoFail, verifySession } from "@/lib/auth";
-import { issueToken, revokeTokens } from "@/lib/repo";
-import { emailAllowed } from "@/lib/supabase/env";
-import { LIMITS, check } from "@/lib/ratelimit";
+import { DEV_USER, repoFail, requireUser } from "@/lib/auth";
+import { getDb, issueToken, revokeTokens } from "@/lib/repo";
 
 /**
- * A personal MCP token needs a real signed-in, allowlisted account: the local DOSSIER_AUTH=off
- * bypass has no user for the token to belong to.
+ * A personal token, for MCP clients that cannot do OAuth. The agent that uses it is its own
+ * connection, like an OAuth client, and loses access when the token is revoked here.
  */
 async function signedIn() {
-  const s = await verifySession();
-  if (s.mode !== "on" || !s.user?.email || !emailAllowed(s.user.email))
-    return Response.json({ error: s.mode === "off" ? "Sign-in is switched off locally (DOSSIER_AUTH=off), and a token needs a real account. Turn sign-in back on to issue one." : "Sign in first." }, { status: 401 });
-  return s.user;
+  const user = await requireUser("token");
+  if (user instanceof Response) return user;
+  if (user.id === DEV_USER.id)
+    return Response.json({ error: "Sign-in is off locally, so use `Authorization: Bearer dev:<name>` instead of a token." }, { status: 400 });
+  if (!user.email) return Response.json({ error: "Your account has no email address." }, { status: 400 });
+  return user;
 }
 
 /** Issue a new token, revoking the previous one. The response is the only time the token is visible. */
 export async function POST() {
   const user = await signedIn();
   if (user instanceof Response) return user;
-  const retry = check(`token:${user.id}`, LIMITS.token);
-  if (retry) return Response.json({ error: `Too many requests. Try again in ${retry}s.` }, { status: 429 });
   try {
-    return Response.json({ token: await issueToken(user.id, user.email!) }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ token: await issueToken(await getDb(), user.id, user.email!) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return repoFail(e);
   }
@@ -31,7 +29,7 @@ export async function DELETE() {
   const user = await signedIn();
   if (user instanceof Response) return user;
   try {
-    await revokeTokens(user.id);
+    await revokeTokens(await getDb(), user.id);
     return new Response(null, { status: 204 });
   } catch (e) {
     return repoFail(e);

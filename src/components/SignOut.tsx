@@ -1,16 +1,13 @@
-import { signOut } from "@/app/login/actions";
-import { verifySession } from "@/lib/auth";
+"use client";
 
-/** Small fixed control. Renders nothing when auth is switched off, so the unconfigured
- *  prototype looks exactly as it did before. */
-export async function SignOut() {
-  const session = await verifySession();
-  if (session.mode !== "on" || !session.user) return null;
+import { authClient } from "@/lib/auth-client";
 
+/** Small fixed control. The server renders it only for a real signed-in person. */
+export function SignOutButton({ label }: { label: string }) {
   return (
-    <form action={signOut} className="signout">
-      <span title={session.user.email ?? ""}>{session.user.email}</span>
-      <button type="submit">Sign out</button>
-    </form>
+    <div className="signout">
+      <span title={label}>{label}</span>
+      <button type="button" onClick={async () => { await authClient.signOut(); window.location.assign("/login"); }}>Sign out</button>
+    </div>
   );
 }

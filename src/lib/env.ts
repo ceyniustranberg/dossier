@@ -1,16 +1,16 @@
 import "server-only";
 
-/**
- * Supabase renamed its client-side key from `anon` to `publishable` (sb_publishable_…).
- * Projects created before the rename still issue an anon key, so accept either name
- * and let whichever one is set win.
- */
-export function supabaseEnv() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return { url, key, configured: Boolean(url && key) };
+/** Neon Auth (people) and the MCP OAuth issuer share one base URL, the branch's Auth URL. */
+export function neonAuthEnv() {
+  const baseUrl = process.env.NEON_AUTH_BASE_URL?.replace(/\/$/, "");
+  const secret = process.env.NEON_AUTH_COOKIE_SECRET;
+  return { baseUrl, secret, configured: Boolean(baseUrl && secret && secret.length >= 32) };
+}
+
+/** The public origin, without a trailing slash. Needed for the MCP resource id, which must not depend on the request. */
+export function siteUrl(): string | undefined {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  return raw ? raw.replace(/\/$/, "") : undefined;
 }
 
 /**

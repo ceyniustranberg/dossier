@@ -33,6 +33,10 @@ export async function upsertUser(db: Db, u: { id: string; email?: string | null;
 }
 
 /** The connection for this person and client, created on first use. */
+export async function findUser(db: Db, id: string): Promise<{ id: string; email: string | null; name: string | null } | null> {
+  const [r] = await db.query<{ id: string; email: string | null; name: string | null }>("select id, email, name from users where id = $1", [id]);
+  return r ?? null;
+}
 export async function connectionFor(db: Db, userId: string, clientId: string, clientName: string, kind: "oauth" | "token" | "dev"): Promise<string> {
   const rows = await db.query<{ id: string }>(
     `insert into connections (id, user_id, client_id, client_name, kind, last_seen_at) values ($1, $2, $3, $4, $5, now())
