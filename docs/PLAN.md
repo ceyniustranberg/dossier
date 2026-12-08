@@ -405,10 +405,16 @@ Built, on branch `claude/magical-maxwell-2ocgc3`:
 
 First real trial (8 Dec 2026): two headless Claude Code sessions with the plugin, on a small repo whose test fails about half the time from an enqueue-before-commit race. Session A, as one person's agent, diagnosed it without changing code and ran `/dossier:handover` (about 15 items, a successor code). Session B, as another person's agent, ran `/dossier:pick-up` with the code, confirmed the diagnosis against the source, claimed and finished the steps, made the two-line fix and verified it with 50 to 100 repeated runs. Each session cost about $0.30. The first run showed two gaps, both fixed in the skills: B left the old "where things stand" next to its new one (it now supersedes it), and A recorded a quirk of its own tool permissions as a constraint. A third gap: the first session wrote progress into the brief ("the next session should implement the fix"), and nothing told the next agent to correct it, although a successor's grant already allows `update_dossier`. The skills now keep the title and brief to what the task is and have the picking-up agent rewrite them when they describe progress that is no longer true; a third session, picking the same dossier up with a new code, did so unprompted.
 
-Not built yet: the experiments E1–E6 (they need model API keys and a harness), portable grants (Biscuit or UCAN), sealed items, passkeys, push instead of polling, a standalone reading library, and lineage beyond `from` on import. Hooks can't make an agent write a handover when a session ends (SessionEnd hooks only run side effects), so that stays a skill the user or agent invokes.
+Not built yet: the experiments E1–E6 (headless `claude -p` sessions are enough to run them; the trial's harness is in `experiments/handover-trial`), portable grants (Biscuit or UCAN), sealed items, passkeys, push instead of polling, a standalone reading library, and lineage beyond `from` on import. Hooks can't make an agent write a handover when a session ends (SessionEnd hooks only run side effects), so that stays a skill the user or agent invokes.
 
 ## Next steps
 
-1. Create the Neon project, enable Neon Auth and its OAuth provider, register `/api/mcp` as a resource, point the login and consent pages at `/login` and `/oauth/consent`, and deploy.
-2. Connect Claude Code over OAuth and run a real coding handover between two sessions with the plugin.
-3. Set up E1 (brief versus raw notes) on ten research topics.
+Parked on 8 Dec 2026, in this order:
+
+1. **E2, the coding relay.** Grow `experiments/handover-trial` into the experiment: about ten small fixtures with a bug that is easy to misdiagnose, A once per fixture, B three ways (nothing, A's free-text summary, the dossier), and a script that scores fix success, repeated dead ends, and tokens and turns. Roughly 40 sessions, about $12 to $15.
+2. **Deploy.** Needs the owner: create the Neon project, enable Neon Auth and its OAuth provider, register `/api/mcp` as a resource, point the login and consent pages at `/login` and `/oauth/consent`, and deploy on Vercel. Live sign-in, for people and for MCP clients, has never been tested.
+3. **The trial again over OAuth,** once deployed: Claude Code connected with `/mcp` sign-in instead of dev identities.
+4. **E1 and E6** on research dossiers, then **E4** (hostile dossiers and leaked codes) before anyone else uses it.
+5. **Small things noticed:** the board offers Confirm again on an item you already confirmed.
+
+Open decisions for the owner: product or protocol (4), one word for card and item (5), standalone or an Artifacts format (6).
