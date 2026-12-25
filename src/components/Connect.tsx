@@ -3,13 +3,10 @@
 import { useState } from "react";
 import { fmtDate } from "@/lib/types";
 
-interface Props { origin: string; oauth: boolean; hasToken: boolean; tokenCreatedAt: number | null; tokenLastUsedAt: number | null }
+interface Props { origin: string; hasToken: boolean; tokenCreatedAt: number | null; tokenLastUsedAt: number | null }
 
-/**
- * How to connect an agent. With OAuth, the plain command is enough: the client finds Neon Auth through
- * the server's metadata and opens the consent page. The personal token is for clients without OAuth.
- */
-export function Connect({ origin, oauth, hasToken, tokenCreatedAt, tokenLastUsedAt }: Props) {
+/** The connect command, with the personal token filled in the one time it is visible. */
+export function Connect({ origin, hasToken, tokenCreatedAt, tokenLastUsedAt }: Props) {
   const [token, setToken] = useState<string | null>(null);
   const [active, setActive] = useState(hasToken);
   const [busy, setBusy] = useState(false);
@@ -35,9 +32,9 @@ export function Connect({ origin, oauth, hasToken, tokenCreatedAt, tokenLastUsed
     try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(null), 1500); } catch { /* clipboard blocked */ }
   };
 
-  const plain = `claude mcp add --transport http dossier ${url}`;
-  const tokenPanel = (
-    <>
+  return (
+    <div className="connect-panel">
+      <p className="label">Claude Code</p>
       <div className="cmd-row">
         <pre className="cmd">{cli}</pre>
         <button className="btn" type="button" onClick={() => copy("cli", cli)} disabled={!token}>{copied === "cli" ? "Copied" : "Copy"}</button>
@@ -65,22 +62,6 @@ export function Connect({ origin, oauth, hasToken, tokenCreatedAt, tokenLastUsed
         {active && <button className="btn" type="button" disabled={busy} onClick={() => call("DELETE")}>Revoke</button>}
       </div>
       {error && <p className="login-error">{error}</p>}
-    </>
-  );
-
-  return (
-    <div className="connect-panel">
-      {oauth && (
-        <>
-          <p className="label">Claude Code</p>
-          <div className="cmd-row">
-            <pre className="cmd">{plain}</pre>
-            <button className="btn" type="button" onClick={() => copy("plain", plain)}>{copied === "plain" ? "Copied" : "Copy"}</button>
-          </div>
-          <p className="note">Then run <code>/mcp</code> in Claude Code and sign in. Each agent you connect gets its own name in the log, and only sees what it started or was handed.</p>
-        </>
-      )}
-      {oauth ? <details><summary>No OAuth in your client? Use a personal token</summary>{tokenPanel}</details> : <><p className="label">Claude Code</p>{tokenPanel}</>}
     </div>
   );
 }
