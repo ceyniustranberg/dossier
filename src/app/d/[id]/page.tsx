@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DossierView } from "@/components/DossierView";
 import { EXAMPLE } from "@/lib/example";
-import { loadDossier } from "@/lib/repo";
+import { loadDossier } from "@/lib/store";
 
-// Unlisted links: keep them out of search engines, whatever the dossier says about itself.
-export const metadata: Metadata = { title: "Dossier", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Dossier" };
 
 export default async function DossierPage({ params, searchParams }: PageProps<"/d/[id]">) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);

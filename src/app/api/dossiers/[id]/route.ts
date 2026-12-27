@@ -1,12 +1,11 @@
 import type { NextRequest } from "next/server";
-import { repoFail } from "@/lib/auth";
-import { loadDossier, meta } from "@/lib/repo";
+import { StoreError, loadDossier, meta } from "@/lib/store";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
- * Public, read-only: the unlisted id is the access control. Every change comes through MCP. Boards poll with `?rev=` and get a bodiless
- * 304 until something changes, so an idle board costs one small query per poll.
+ * Read-only: every change comes through MCP. Boards poll with `?rev=` and get a bodiless 304
+ * until something changes, so an idle board costs one small file read per poll.
  */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/dossiers/[id]">) {
   const { id } = await ctx.params;
@@ -21,6 +20,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/dossiers/[id
     if (!d) return Response.json({ error: "No such dossier." }, { status: 404, headers: NO_STORE });
     return Response.json({ dossier: d.dossier, rev: d.rev, updatedAt: d.updatedAt }, { headers: NO_STORE });
   } catch (e) {
-    return repoFail(e);
+    if (e instanceof StoreError) return Response.json({ error: e.message }, { status: e.status, headers: NO_STORE });
+    console.error(e);
+    return Response.json({ error: "Something went wrong on the server." }, { status: 500, headers: NO_STORE });
   }
 }

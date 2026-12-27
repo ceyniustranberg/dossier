@@ -4,14 +4,13 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { sanitizeAgentCard, type CardContent } from "./cards";
 import { imagesFrom } from "./images";
 import { publicUrl } from "./og";
-import { LIMITS as RATES, check } from "./ratelimit";
-import { LIMITS, RepoError, addCards, cardCount, cardIds, createDossier, deleteDossier, listDossiers, loadDossier, meta, updateDossier } from "./repo";
-import { newId } from "./token";
+import { LIMITS, StoreError, addCards, createDossier, deleteDossier, listDossiers, loadDossier, updateDossier } from "./store";
+import { newId } from "./ids";
 
-/** What `verifyToken` in the route attaches to each request. */
-export interface Caller { userId: string; email: string; origin: string }
+/** What the route attaches to each request: the address the agent reached this server at. */
+export interface Caller { origin: string }
 
-export const INSTRUCTIONS = `Dossier turns research into a live board of cards at a link the user can open, pan, zoom and share. The board is read-only: every change to a dossier comes through these tools. You do the research with your own tools (web search, fetching pages); Dossier stores and lays out what you write.
+export const INSTRUCTIONS = `Dossier turns research into a live board of cards. It runs on the user's own machine: the board is a local link the user opens in their browser to read, pan and zoom, and nothing is uploaded. The board is read-only: every change to a dossier comes through these tools. You do the research with your own tools (web search, fetching pages); Dossier stores and lays out what you write.
 
 Workflow:
 1. If the topic is broad or ambiguous (a country, a big company, a one-word field), ask the user ONE short question about the angle they want before starting, and offer 3-5 options.
@@ -50,19 +49,17 @@ const err = (text: string): Out => ({ content: [{ type: "text", text }], isError
 
 type Ctx = { http?: { authInfo?: { extra?: Record<string, unknown> } } };
 
-/** The caller, rate-limited. Throws a RepoError the tool turns into an error result. */
-function caller(ctx: Ctx, bucket: "mcp" | "images" = "mcp"): Caller {
+/** Where this server is, as the agent sees it. */
+function caller(ctx: Ctx): Caller {
   const c = ctx.http?.authInfo?.extra as Caller | undefined;
-  if (!c?.userId) throw new RepoError(401, "Not authenticated.");
-  const retry = check(`${bucket}:${c.userId}`, RATES[bucket]);
-  if (retry) throw new RepoError(429, `Too many requests. Try again in ${retry}s.`);
-  return c;
+  return { origin: c?.origin ?? "http://localhost:4747" };
 }
 
-async function owned(id: string, who: Caller) {
-  const m = await meta(id);
-  if (!m || m.owner !== who.userId) throw new RepoError(404, `No dossier "${id}" in your account. list_dossiers shows yours.`);
-  return m;
+/** The dossier, or a readable error for the agent. */
+async function must(id: string) {
+  const d = await loadDossier(id);
+  if (!d) throw new StoreError(404, `No dossier "${id}". list_dossiers shows the ones on this machine.`);
+  return d.dossier;
 }
 
 const link = (who: Caller, id: string) => `${who.origin}/d/${id}`;
@@ -70,7 +67,7 @@ const link = (who: Caller, id: string) => `${who.origin}/d/${id}`;
 /** Wrap a tool body so expected failures come back as readable tool errors, not protocol errors. */
 const run = <A>(fn: (args: A, ctx: Ctx) => Promise<Out>) => async (args: A, ctx: Ctx): Promise<Out> => {
   try { return await fn(args, ctx); } catch (e) {
-    if (e instanceof RepoError) return err(e.message);
+    if (e instanceof StoreError) return err(e.message);
     console.error("[mcp] tool failed", e instanceof Error ? e.message : e);
     return err("Dossier hit an internal error. Try again in a moment.");
   }
@@ -89,7 +86,7 @@ export function registerTools(server: McpServer) {
     }),
   }, run(async ({ topic, title, brief, angle, clusters }, ctx) => {
     const who = caller(ctx);
-    const id = await createDossier(who.userId, { query: topic, title, brief, angle, clusters });
+    const id = await createDossier({ query: topic, title, brief, angle, clusters });
     return ok(`Started dossier ${id}.\nLink: ${link(who, id)}\nClusters: ${clusters.map((c, i) => `${i}=${c}`).join(", ")}\nGive the user the link now, then research and call add_cards.`);
   }));
 
@@ -103,18 +100,18 @@ export function registerTools(server: McpServer) {
     }),
   }, run(async ({ dossier_id, cards, parent }, ctx) => {
     const who = caller(ctx);
-    await owned(dossier_id, who);
-    const [have, existing, loaded] = await Promise.all([cardCount(dossier_id), cardIds(dossier_id), loadDossier(dossier_id)]);
+    const d = await must(dossier_id);
+    const have = d.cards.length - 1, existing = new Set(d.cards.map((c) => c.id));
     if (have + cards.length > LIMITS.cardsPerDossier)
       return err(`This dossier has ${have} cards; adding ${cards.length} would pass the limit of ${LIMITS.cardsPerDossier}.`);
-    const nClusters = loaded?.dossier.clusters.length ?? 1;
+    const nClusters = d.clusters.length || 1;
 
     // Agents number cards c1, c2... afresh in every call, so every card gets a stored id of our own.
     const ids = new Map<string, string>();
     const real = cards.map((c) => { const id = "k" + newId(10); if (c.id) ids.set(c.id, id); return id; });
     const resolve = (ref: string | undefined) => (ref ? ids.get(ref) ?? (existing.has(ref) ? ref : undefined) : undefined);
 
-    const rows: { id: string; content: CardContent }[] = [], dropped: string[] = [];
+    const rows: CardContent[] = [], dropped: string[] = [];
     let lost = 0;
     cards.forEach((c, i) => {
       const s = sanitizeAgentCard(c as Record<string, unknown>);
@@ -123,7 +120,7 @@ export function registerTools(server: McpServer) {
       if (content.rel === real[i]) content.rel = undefined;
       if (content.parent === real[i]) content.parent = undefined;
       if (c.url && !content.url) lost++;
-      rows.push({ id: real[i], content: JSON.parse(JSON.stringify(content)) });
+      rows.push(JSON.parse(JSON.stringify(content)));
     });
     await addCards(dossier_id, rows);
     const map = [...ids].map(([a, b]) => `${a}=${b}`).join(", ");
@@ -147,12 +144,12 @@ export function registerTools(server: McpServer) {
     }),
   }, run(async ({ dossier_id, summary, takeaways, title, angle }, ctx) => {
     const who = caller(ctx);
-    await owned(dossier_id, who);
+    const d = await must(dossier_id);
     const patch: Parameters<typeof updateDossier>[1] = {};
     if (title) patch.title = title;
     if (angle !== undefined) patch.angle = angle;
     if (summary !== undefined || takeaways) {
-      const root = (await loadDossier(dossier_id))?.dossier.cards.find((c) => c.id === "root");
+      const root = d.cards.find((c) => c.id === "root");
       patch.summary = { body: summary ?? root?.body ?? "", takeaways: takeaways ?? root?.takeaways ?? [] };
     }
     if (!Object.keys(patch).length) return err("Nothing to update: pass summary, takeaways, title or angle.");
@@ -167,8 +164,7 @@ export function registerTools(server: McpServer) {
     annotations: { readOnlyHint: true },
   }, run(async ({ dossier_id }, ctx) => {
     const who = caller(ctx);
-    await owned(dossier_id, who);
-    const d = (await loadDossier(dossier_id))!.dossier;
+    const d = await must(dossier_id);
     const cards = d.cards.filter((c) => c.id !== "root").map((c) => ({
       id: c.id, t: c.t, c: c.c, title: c.title, ...(c.parent ? { parent: c.parent } : {}), body: c.body?.slice(0, 160),
     }));
@@ -177,25 +173,23 @@ export function registerTools(server: McpServer) {
 
   server.registerTool("list_dossiers", {
     title: "List my dossiers",
-    description: "The user's dossiers, newest first, with links.",
+    description: "The dossiers on this machine, newest first, with links.",
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true },
   }, run(async (_args, ctx) => {
     const who = caller(ctx);
-    const list = await listDossiers(who.userId);
+    const list = await listDossiers();
     if (!list.length) return ok("No dossiers yet. Start one with start_dossier.");
     return ok(list.map((d) => `${d.title} · ${d.cards} cards · ${new Date(d.createdAt).toISOString().slice(0, 10)} · id ${d.id} · ${link(who, d.id)}`).join("\n"));
   }));
 
   server.registerTool("delete_dossier", {
     title: "Delete a dossier",
-    description: "Permanently delete one of the user's dossiers and all its cards; its link stops working for everyone. Only call this when the user asked to delete that dossier, and confirm the title with them first.",
+    description: "Permanently delete a dossier and all its cards; its file is removed from this machine and its link stops working. Only call this when the user asked to delete that dossier, and confirm the title with them first.",
     inputSchema: z.object({ dossier_id: z.string().max(40) }),
     annotations: { destructiveHint: true, idempotentHint: true },
-  }, run(async ({ dossier_id }, ctx) => {
-    const who = caller(ctx);
-    await owned(dossier_id, who);
-    const title = (await loadDossier(dossier_id))?.dossier.title ?? dossier_id;
+  }, run(async ({ dossier_id }) => {
+    const title = (await must(dossier_id)).title;
     await deleteDossier(dossier_id);
     return ok(`Deleted "${title}" (${dossier_id}). Its link no longer works.`);
   }));
@@ -207,8 +201,7 @@ export function registerTools(server: McpServer) {
     annotations: { readOnlyHint: true },
   }, run(async ({ dossier_id, card_id }, ctx) => {
     const who = caller(ctx);
-    await owned(dossier_id, who);
-    const d = (await loadDossier(dossier_id))!.dossier, card = d.cards.find((c) => c.id === card_id);
+    const d = await must(dossier_id), card = d.cards.find((c) => c.id === card_id);
     if (!card) return err(`No card "${card_id}" on this dossier. get_dossier lists the stored ids.`);
     const content = Object.fromEntries(Object.entries(card).filter(([k]) => !["x", "y", "moved", "ax", "ay"].includes(k)));
     const others = d.cards.filter((c) => c.id !== card_id && c.id !== "root");
@@ -231,9 +224,8 @@ export function registerTools(server: McpServer) {
         .describe("page URLs, or { url, title } objects"),
     }),
   }, run(async ({ dossier_id, card_id, pages }, ctx) => {
-    const who = caller(ctx, "images");
-    await owned(dossier_id, who);
-    const d = (await loadDossier(dossier_id))!.dossier, card = d.cards.find((c) => c.id === card_id);
+    const who = caller(ctx);
+    const d = await must(dossier_id), card = d.cards.find((c) => c.id === card_id);
     if (!card) return err(`No card "${card_id}" on this dossier. get_dossier lists the stored ids.`);
     const list = pages.map((p) => (typeof p === "string" ? { url: p, title: "" } : { url: p.url, title: p.title ?? "" }))
       .filter((p) => publicUrl(p.url));
@@ -241,7 +233,7 @@ export function registerTools(server: McpServer) {
     const images = await imagesFrom(list, 6, AbortSignal.timeout(20_000));
     if (!images.length) return ok("None of those pages had a usable preview image. Try encyclopedia, museum or news pages about the subject.");
     const id = "g" + newId(10);
-    await addCards(dossier_id, [{ id, content: { id, t: "gallery", c: card.c, parent: card_id, title: card.title, q: (card.q || card.title || "").slice(0, 200), images } }]);
+    await addCards(dossier_id, [{ id, t: "gallery", c: card.c, parent: card_id, title: card.title, q: (card.q || card.title || "").slice(0, 200), images }]);
     return ok(`Placed ${images.length} image${images.length === 1 ? "" : "s"} next to "${card.title ?? card_id}" on ${link(who, dossier_id)}.`);
   }));
 }
