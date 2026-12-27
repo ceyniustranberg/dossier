@@ -12,7 +12,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Dossier",
-  description: "Type a topic, get an in-depth research board.",
+  description: "A local board your agent fills in over MCP.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#000000" };
 

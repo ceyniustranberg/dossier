@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { safeHref, sanitizeAgentCard } from "./cards.ts";
-import { hashToken, looksLikeId, looksLikeToken, newId, newToken } from "./token.ts";
+import { looksLikeId, newId } from "./ids.ts";
 
 /**
  * Cards now arrive from the user's own agent over MCP, so the server has no search allow-list
@@ -45,23 +45,14 @@ describe("safeHref", () => {
   });
 });
 
-describe("tokens and ids", () => {
-  test("tokens have the advertised shape and are hashed deterministically", () => {
-    const t = newToken();
-    assert.ok(looksLikeToken(t), t);
-    assert.equal(hashToken(t), hashToken(t));
-    assert.notEqual(hashToken(t), hashToken(newToken()));
-    assert.match(hashToken(t), /^[0-9a-f]{64}$/);
-  });
-
-  test("junk never reaches the database lookup", () => {
-    for (const t of [undefined, "", "Bearer x", "dsr_short", "dsr_" + "a".repeat(43) + "'; drop table"]) assert.equal(looksLikeToken(t), false, String(t));
-  });
-
+describe("ids", () => {
   test("dossier ids are 22 base62 characters and do not repeat", () => {
     const ids = new Set(Array.from({ length: 500 }, () => newId()));
     assert.equal(ids.size, 500);
     for (const id of ids) assert.ok(looksLikeId(id) && id.length === 22, id);
-    assert.equal(looksLikeId("../etc"), false);
+  });
+
+  test("anything that could leave the dossier folder is not an id", () => {
+    for (const id of ["../etc", "a/b", "..", "", "x".repeat(15), "x".repeat(41), "abc.json", "abcdefghijklmnop\\x"]) assert.equal(looksLikeId(id), false, id);
   });
 });
